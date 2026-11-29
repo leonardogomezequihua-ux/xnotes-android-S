@@ -160,6 +160,12 @@ interface SelectionMenuHost : SwatchHost {
     /** That picture as a PNG ready for the share sheet, or null (with a message) when it could not be made. */
     fun selectionImageForShare(): java.io.File?
 
+    /**
+     * The selected ink alone, dark on white and trimmed to its bounds, for the AI to read as LaTeX;
+     * null when nothing selected draws anything.
+     */
+    fun selectionInkForAi(): android.graphics.Bitmap? = null
+
     /** True when the selection is two or more items not already one group. */
     fun canGroupSelection(): Boolean
 
@@ -191,6 +197,8 @@ fun SelectionMenu(
     onSaveAudio: ((com.xnotes.core.model.AudioItem) -> Unit)? = null,
     onShareAudio: ((com.xnotes.core.model.AudioItem) -> Unit)? = null,
     onShareImage: ((java.io.File) -> Unit)? = null,
+    /** Reads the selection with the AI: (clean crop, solve rather than transcribe). */
+    onInkAction: ((android.graphics.Bitmap, Boolean) -> Unit)? = null,
 ) {
     val rect = host.selectionMenuRect ?: return
     val palette = LocalPalette.current
@@ -298,6 +306,17 @@ fun SelectionMenu(
                         MenuItem(stringResource(R.string.ungroup), XnotesIcons.ungroup) { overflowOpen = false; host.ungroupSelection() }
                     }
                     MenuItem(stringResource(R.string.lock), XnotesIcons.lock) { overflowOpen = false; host.lockSelection() }
+                    if (onInkAction != null) {
+                        MenuDivider()
+                        MenuItem(stringResource(R.string.ai_to_latex), XnotesIcons.magicWand) {
+                            overflowOpen = false
+                            host.selectionInkForAi()?.let { onInkAction(it, false) }
+                        }
+                        MenuItem(stringResource(R.string.ai_solve_ink), XnotesIcons.bookOpen) {
+                            overflowOpen = false
+                            host.selectionInkForAi()?.let { onInkAction(it, true) }
+                        }
+                    }
                     MenuDivider()
                     MenuItem(stringResource(R.string.copy_as_image), XnotesIcons.image) { overflowOpen = false; host.copySelectionAsImage() }
                     onShareImage?.let { share ->

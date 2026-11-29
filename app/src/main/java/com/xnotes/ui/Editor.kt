@@ -2141,6 +2141,52 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return bounds?.let { renderRegionBitmap(it, HashSet(picked)) }
     }
 
+    /**
+     * The selected items alone on white, desaturated and trimmed, for the AI to read as LaTeX.
+     * Unlike [renderSelectionBitmap] it paints no paper, ruling or gap: handwriting has to arrive
+     * as dark ink on a blank page.
+     */
+    override fun selectionInkForAi(): android.graphics.Bitmap? {
+        val picked = controller.selectedItems()
+        if (picked.isEmpty()) return null
+        val locate = itemPageLocator()
+        var bounds: com.xnotes.core.geometry.Rect? = null
+        for (item in picked) {
+            val page = locate(item) ?: continue
+            val index = state.document.pages.indexOfFirst { it === page }
+            val pr = state.pageRects.getOrNull(index) ?: continue
+            val cover = state.footprint(page)
+            val box = item.paintBounds().translate(pr.left - cover.left, pr.top - cover.top)
+            bounds = bounds?.union(box) ?: box
+        }
+        val found = bounds ?: return null
+        val pad = 24.0
+        val content = com.xnotes.core.geometry.Rect(found.x - pad, found.y - pad, found.w + 2 * pad, found.h + 2 * pad)
+        if (content.w <= 0.0 || content.h <= 0.0) return null
+        val maxDim = com.xnotes.latex.InkImage.MAX_SIDE.toDouble()
+        val res = minOf(2.0, maxDim / content.w, maxDim / content.h).coerceAtLeast(0.05)
+        val surface = com.xnotes.platform.AndroidRasterSurface.create(
+            kotlin.math.ceil(content.w * res).toInt().coerceIn(1, com.xnotes.latex.InkImage.MAX_SIDE),
+            kotlin.math.ceil(content.h * res).toInt().coerceIn(1, com.xnotes.latex.InkImage.MAX_SIDE),
+        )
+        surface.fill(com.xnotes.core.model.Rgba(255, 255, 255, 255))
+        val r = surface.renderer()
+        r.scale(res, res)
+        r.translate(-content.left, -content.top)
+        for (i in state.document.pages.indices) {
+            val page = state.document.pages[i]
+            val pr = state.pageRects.getOrNull(i) ?: continue
+            val mine = picked.filter { locate(it) === page }
+            if (mine.isEmpty()) continue
+            val cover = state.footprint(page)
+            r.withSave {
+                r.translate(pr.left - cover.left, pr.top - cover.top)
+                mine.forEach { it.paint(r) }
+            }
+        }
+        return com.xnotes.latex.InkImage.cleanForAi(surface.bitmap)
+    }
+
     /** Render a content-space rectangle (whatever it overlaps: pages, backgrounds, ink, the gap)
      *  into a bitmap, the screenshot tool's "what I see" capture. With [only], just those items
      *  are drawn over the pages, and no typed text. */
@@ -3053,6 +3099,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         toolbarLook = p.toolbarLook
         saveSettingsSoon()
         prefsVersion++
+    }
+
+    /** A selection waiting to be read by the tutor panel; [askInkToLatex] starts the flow. */
+    var aiInkRequest by mutableStateOf<com.xnotes.ai.AiInkRequest?>(null)
+        private set
+
+    /** Hand [bitmap], the clean crop of the selected ink, to the tutor. Main thread. */
+    fun askInkToLatex(bitmap: android.graphics.Bitmap, solve: Boolean) {
+        aiInkRequest = com.xnotes.ai.AiInkRequest(bitmap, solve)
+    }
+
+    /** Done with the current selection request: converted, dismissed, or replaced by another. */
+    fun consumeAiInkRequest() {
+        aiInkRequest = null
     }
 
     /** The AI assistant's BYOK configuration, read from settings. */

@@ -2,6 +2,7 @@ package com.xnotes.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,29 +50,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
+import com.xnotes.ai.AiInkRequest
 import com.xnotes.ai.AiMessage
 import com.xnotes.ai.AiResult
 import com.xnotes.ai.AiService
+import com.xnotes.latex.LatexEngine
+import com.xnotes.latex.cleanLatexReply
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The AI maths tutor, as a side sheet over the open note: the chat with its loading state, a clear
  * button and a copy action on every reply. [messages] is owned by the screen, so closing and
  * reopening the sheet keeps the conversation until it is cleared.
+ *
+ * [request] carries a canvas selection the user asked to read; it is transcribed to LaTeX (or
+ * solved) once, and a transcribed formula is previewed with Insert and Copy actions.
  */
 @Composable
 internal fun AiTutorPanel(
     editor: Editor,
     messages: SnapshotStateList<AiMessage>,
+    request: AiInkRequest?,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -84,6 +96,13 @@ internal fun AiTutorPanel(
     var copied by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
+
+    // The selected handwriting's conversion. Kept apart from the chat's own error/loading state.
+    var inkBusy by remember { mutableStateOf(false) }
+    var inkCode by remember { mutableStateOf<String?>(null) }
+    var inkFormula by remember { mutableStateOf<Bitmap?>(null) }
+    var inkError by remember { mutableStateOf<String?>(null) }
+    var latexCopied by remember { mutableStateOf(false) }
 
     fun send() {
         val text = input.trim()
@@ -102,6 +121,72 @@ internal fun AiTutorPanel(
         }
     }
 
+    fun copyLatex(code: String) {
+        clipboard?.setPrimaryClip(ClipData.newPlainText("LaTeX", code))
+        latexCopied = true
+    }
+
+    fun insertFormula() {
+        val png = inkFormula?.let { LatexEngine.png(it) }
+        if (png == null) {
+            inkError = context.getString(R.string.ai_latex_render_failed)
+            return
+        }
+        val inserted = if (editor.canvasOpen) {
+            editor.infinite.insertImage(png)
+        } else {
+            editor.insertImage(png)
+            true
+        }
+        if (!inserted) {
+            inkError = context.getString(R.string.ai_latex_insert_failed)
+            return
+        }
+        editor.message = context.getString(R.string.ai_formula_inserted)
+        editor.consumeAiInkRequest()
+        onDismiss()
+    }
+
+    // One conversion per request: the image is read once, then the request is consumed so a
+    // recomposition or an empty chat never sends it again.
+    LaunchedEffect(request?.id) {
+        val ink = request ?: return@LaunchedEffect
+        inkBusy = true
+        inkCode = null
+        inkFormula = null
+        inkError = null
+        latexCopied = false
+        if (ink.solve) messages += AiMessage.user(context.getString(R.string.ai_solve_ink_message))
+        val prompt = if (ink.solve) SOLVE_PROMPT else TRANSCRIBE_PROMPT
+        when (val result = AiService.chatWithImage(editor.aiConfig, ink.bitmap, prompt)) {
+            is AiResult.Success -> {
+                if (ink.solve) {
+                    messages += AiMessage.assistant(result.text)
+                } else {
+                    val code = cleanLatexReply(result.text)
+                    if (code.isBlank()) {
+                        inkError = context.getString(R.string.ai_latex_empty)
+                    } else {
+                        inkCode = code
+                        val painted = withContext(Dispatchers.IO) {
+                            LatexEngine.render(
+                                code,
+                                sizePt = 20.0,
+                                color = LatexEngine.INK,
+                                display = looksDisplay(code),
+                            )
+                        }
+                        if (painted == null) inkError = context.getString(R.string.ai_latex_render_failed)
+                        else inkFormula = painted
+                    }
+                }
+            }
+            is AiResult.Failure -> inkError = result.message
+        }
+        inkBusy = false
+        editor.consumeAiInkRequest()
+    }
+
     LaunchedEffect(messages.size, sending) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
@@ -110,6 +195,12 @@ internal fun AiTutorPanel(
         if (copied != null) {
             delay(1600)
             copied = null
+        }
+    }
+    LaunchedEffect(latexCopied) {
+        if (latexCopied) {
+            delay(1600)
+            latexCopied = false
         }
     }
     BackHandler { onDismiss() }
@@ -166,6 +257,17 @@ internal fun AiTutorPanel(
                         fontSize = 12.sp,
                     )
                 }
+                if (inkBusy || inkCode != null || inkError != null) {
+                    InkPreview(
+                        busy = inkBusy,
+                        code = inkCode,
+                        formula = inkFormula,
+                        error = inkError,
+                        latexCopied = latexCopied,
+                        onInsert = { insertFormula() },
+                        onCopy = { code -> copyLatex(code) },
+                    )
+                }
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -189,6 +291,7 @@ internal fun AiTutorPanel(
                                 clipboard?.setPrimaryClip(ClipData.newPlainText("AI", message.content))
                                 copied = index
                             },
+                            onCopyLatex = { code -> copyLatex(code) },
                         )
                     }
                     if (sending) {
@@ -242,12 +345,95 @@ internal fun AiTutorPanel(
     }
 }
 
+/** The recognised handwriting: progress, the set formula on white, its source, and the actions. */
+@Composable
+private fun InkPreview(
+    busy: Boolean,
+    code: String?,
+    formula: Bitmap?,
+    error: String?,
+    latexCopied: Boolean,
+    onInsert: () -> Unit,
+    onCopy: (String) -> Unit,
+) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(palette.surface.toComposeColor())
+            .border(1.dp, palette.border.toComposeColor(), shape)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.ai_latex_preview),
+                color = palette.text.toComposeColor(),
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.sp,
+            )
+            Spacer(Modifier.weight(1f))
+            if (busy) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+        }
+        if (busy) {
+            Text(
+                stringResource(R.string.ai_reading_ink),
+                color = palette.textDim.toComposeColor(),
+                fontSize = 12.sp,
+            )
+        }
+        error?.let {
+            Text(stringResource(R.string.ai_error_prefix, it), color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+        }
+        val latex = code
+        if (latex != null) {
+            if (formula != null) {
+                // White paper under the transparent formula, as it will sit on the note.
+                Box(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White)
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LatexFormulaImage(formula, 300.dp)
+                }
+            }
+            SelectionContainer {
+                Text(
+                    latex,
+                    color = palette.text.toComposeColor(),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onInsert, enabled = formula != null) {
+                    Text(stringResource(R.string.ai_insert_note), fontSize = 12.sp)
+                }
+                TextButton(onClick = { onCopy(latex) }) {
+                    Text(stringResource(if (latexCopied) R.string.ai_copied else R.string.ai_copy_latex), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
 /** One chat turn: the user's on the right in the selection colour, the tutor's on the left. */
 @Composable
-private fun AiBubble(message: AiMessage, copied: Boolean, onCopy: () -> Unit) {
+private fun AiBubble(
+    message: AiMessage,
+    copied: Boolean,
+    onCopy: () -> Unit,
+    onCopyLatex: (String) -> Unit,
+) {
     val palette = LocalPalette.current
     val fromUser = message.role == AiMessage.ROLE_USER
     val shape = RoundedCornerShape(12.dp)
+    val ink = (if (fromUser) palette.selectionForeground else palette.text).toComposeColor()
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start,
@@ -260,13 +446,11 @@ private fun AiBubble(message: AiMessage, copied: Boolean, onCopy: () -> Unit) {
                 .border(1.dp, palette.border.toComposeColor(), shape)
                 .padding(10.dp),
         ) {
-            SelectionContainer {
-                Text(
-                    message.content,
-                    color = (if (fromUser) palette.selectionForeground else palette.text).toComposeColor(),
-                    fontSize = 13.sp,
-                )
-            }
+            LatexRichText(
+                source = message.content,
+                color = ink,
+                onCopyLatex = if (fromUser) null else onCopyLatex,
+            )
             if (!fromUser) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onCopy, contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -277,3 +461,22 @@ private fun AiBubble(message: AiMessage, copied: Boolean, onCopy: () -> Unit) {
         }
     }
 }
+
+/** A lone short expression reads better inline; a derivation or a tall construct gets display form. */
+private fun looksDisplay(code: String): Boolean =
+    code.contains("\\\\") ||
+        code.contains("\\begin{") ||
+        code.contains("\\sum") ||
+        code.contains("\\int") ||
+        code.contains("\\prod") ||
+        code.contains("\\lim") ||
+        code.length > 56
+
+private const val TRANSCRIBE_PROMPT =
+    "Transcribe the handwritten mathematics in this image to LaTeX. Return only the LaTeX code of " +
+        "the equation: no explanation, no markdown code fences, and no surrounding math delimiters. " +
+        "Use standard LaTeX commands."
+
+private const val SOLVE_PROMPT =
+    "Solve the mathematics shown in this image. Explain the steps clearly and concisely, and format " +
+        "all math in LaTeX using \\( ... \\) for inline math and \\[ ... \\] for display math."

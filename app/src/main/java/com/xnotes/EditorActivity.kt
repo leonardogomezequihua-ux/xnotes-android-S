@@ -354,6 +354,10 @@ private fun EditorScreen(
     // The tutor's conversation is kept here, not in the sheet, so closing it does not lose the chat.
     val aiMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
     LaunchedEffect(editor.noteOpen) { if (!editor.noteOpen) showAiTutor = false }
+    // A selection sent from either canvas opens the sheet that reads it.
+    LaunchedEffect(editor.aiInkRequest?.id) {
+        if (editor.aiInkRequest != null) showAiTutor = true
+    }
     var guardAction by remember { mutableStateOf<GuardRequest?>(null) }
     var pendingAfterSave by remember { mutableStateOf<(() -> Unit)?>(null) }
     // The pane an image was picked for, and where a long-press menu asked it to land. Held together
@@ -1201,7 +1205,15 @@ private fun EditorScreen(
             )
             SplitHost(editor, actions, onOpenAiTutor = { showAiTutor = true })
             if (showAiTutor && editor.noteOpen) {
-                AiTutorPanel(editor, aiMessages, onDismiss = { showAiTutor = false })
+                AiTutorPanel(
+                    editor,
+                    aiMessages,
+                    request = editor.aiInkRequest,
+                    onDismiss = {
+                        editor.consumeAiInkRequest()
+                        showAiTutor = false
+                    },
+                )
             }
         }
     }
@@ -1642,6 +1654,7 @@ private fun EditorPane(
                             onSaveAudio = { actions.onSaveAudio(editor, it) },
                             onShareAudio = { actions.onShareAudio(editor, it) },
                             onShareImage = actions.onShareImage,
+                            onInkAction = { bitmap, solve -> app.askInkToLatex(bitmap, solve) },
                         )
                         com.xnotes.ui.CropOverlay(canvas)
                         com.xnotes.ui.TextStyleBar(canvas)
@@ -1708,6 +1721,7 @@ private fun EditorPane(
                                 onSaveAudio = { actions.onSaveAudio(editor, it) },
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
+                                onInkAction = { bitmap, solve -> app.askInkToLatex(bitmap, solve) },
                             )
                             com.xnotes.ui.CropOverlay(editor)
                             com.xnotes.ui.ScreenshotMenu(editor, onShare = actions.onShareImage)

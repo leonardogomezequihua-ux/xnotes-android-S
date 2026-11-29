@@ -721,6 +721,33 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         return surface.bitmap
     }
 
+    /**
+     * The selected items alone on white, desaturated and trimmed, for the AI to read as LaTeX.
+     * The canvas's paper and ruling are left out: handwriting has to arrive as dark ink on a
+     * blank page.
+     */
+    override fun selectionInkForAi(): android.graphics.Bitmap? {
+        if (selection.isEmpty) return null
+        val picked = HashSet(selection.items)
+        val items = document.items.filter { it in picked }.forExport()
+        val found = items.map { it.paintBounds() }.reduceOrNull { a, b -> a.union(b) } ?: return null
+        val pad = 24.0
+        val content = com.xnotes.core.geometry.Rect(found.x - pad, found.y - pad, found.w + 2 * pad, found.h + 2 * pad)
+        if (content.w <= 0.0 || content.h <= 0.0) return null
+        val maxDim = com.xnotes.latex.InkImage.MAX_SIDE.toDouble()
+        val res = minOf(2.0, maxDim / content.w, maxDim / content.h).coerceAtLeast(0.05)
+        val surface = com.xnotes.platform.AndroidRasterSurface.create(
+            kotlin.math.ceil(content.w * res).toInt().coerceIn(1, com.xnotes.latex.InkImage.MAX_SIDE),
+            kotlin.math.ceil(content.h * res).toInt().coerceIn(1, com.xnotes.latex.InkImage.MAX_SIDE),
+        )
+        surface.fill(com.xnotes.core.model.Rgba(255, 255, 255, 255))
+        val r = surface.renderer()
+        r.scale(res, res)
+        r.translate(-content.left, -content.top)
+        for (item in items) item.paint(r)
+        return com.xnotes.latex.InkImage.cleanForAi(surface.bitmap)
+    }
+
     // --- groups ---
 
     override fun canGroupSelection(): Boolean = com.xnotes.core.model.Groups.canGroup(selection.items)

@@ -1247,4 +1247,15 @@
     <string name="ai_ask_placeholder">Ask a maths question…</string>
     <string name="ai_error_prefix">Error: %1$s</string>
     <string name="ai_setup_hint">Set up a provider in Preferences → AI assistant (BYOK).</string>
+    <string name="ai_to_latex">To LaTeX</string>
+    <string name="ai_solve_ink">Solve with AI</string>
+    <string name="ai_reading_ink">Reading the handwriting…</string>
+    <string name="ai_latex_preview">Recognised LaTeX</string>
+    <string name="ai_insert_note">Insert into note</string>
+    <string name="ai_copy_latex">Copy LaTeX</string>
+    <string name="ai_formula_inserted">Formula inserted</string>
+    <string name="ai_solve_ink_message">Solve the working in the selected strokes.</string>
+    <string name="ai_latex_empty">The AI returned no LaTeX.</string>
+    <string name="ai_latex_render_failed">This LaTeX could not be typeset.</string>
+    <string name="ai_latex_insert_failed">The formula could not be inserted.</string>
 </resources>
