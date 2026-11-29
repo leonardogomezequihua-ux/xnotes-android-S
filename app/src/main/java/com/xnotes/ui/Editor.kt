@@ -3055,6 +3055,31 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         prefsVersion++
     }
 
+    /** The AI assistant's BYOK configuration, read from settings. */
+    val aiConfig: com.xnotes.ai.AiConfig
+        get() = com.xnotes.ai.AiConfig(
+            provider = settings.aiProvider,
+            baseUrl = settings.aiBaseUrl,
+            apiKey = settings.aiApiKey,
+            model = settings.aiModel,
+            systemPrompt = settings.aiSystemPrompt,
+        )
+
+    /**
+     * Persist an edited AI configuration. Written after the usual short pause, so typing a key is
+     * one settings write rather than one per keystroke; the API key never leaves this device.
+     */
+    fun applyAiConfig(config: com.xnotes.ai.AiConfig) {
+        settings = settings.copy(
+            aiProvider = config.provider,
+            aiBaseUrl = config.baseUrl,
+            aiApiKey = config.apiKey,
+            aiModel = config.model,
+            aiSystemPrompt = config.systemPrompt,
+        )
+        saveSettingsSoon()
+    }
+
     /** Put the toolbar on [position], floating or docked there, as a carry of the bar chose. */
     fun placeToolbar(position: com.xnotes.settings.ToolbarPosition, floating: Boolean) {
         val look = toolbarLook.copy(position = position, floating = floating)

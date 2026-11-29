@@ -1,5 +1,7 @@
 package com.xnotes.settings
 
+import com.xnotes.ai.AiPreset
+import com.xnotes.ai.DEFAULT_AI_SYSTEM_PROMPT
 import com.xnotes.core.model.BoxDefaults
 import com.xnotes.core.model.BoxStyle
 import com.xnotes.core.infinite.CanvasBackground
@@ -98,6 +100,16 @@ data class Settings(
     val fingerDrawAutoChecked: Boolean = false,
     /** One-shot flag: the first edit of a PDF has asked whether its saving may show a notification. */
     val pdfNotificationsAsked: Boolean = false,
+    /** AI assistant: the provider to call ("openai", "gemini", "anthropic", "nim", "ollama"). */
+    val aiProvider: String = AiPreset.OPENAI.id,
+    /** AI assistant: the base URL of the provider's chat endpoint (without trailing slash). */
+    val aiBaseUrl: String = AiPreset.OPENAI.baseUrl,
+    /** AI assistant: the user's API key (BYOK). Stored in settings.json on this device only. */
+    val aiApiKey: String = "",
+    /** AI assistant: the model name to use. */
+    val aiModel: String = AiPreset.OPENAI.defaultModel,
+    /** AI assistant: the system prompt prepended to every chat. */
+    val aiSystemPrompt: String = DEFAULT_AI_SYSTEM_PROMPT,
 ) {
     fun configFor(tool: Tool): ToolConfig = tools[tool] ?: ToolDefaults.configFor(tool)
 
@@ -163,6 +175,11 @@ data class Settings(
             .put("view_defaults_dark", com.xnotes.platform.ViewSettingsJson.write(JSONObject(), viewDefaultsDark, com.xnotes.canvas.ViewSettings.factory(dark = true)))
             .put("finger_draw_auto_checked", fingerDrawAutoChecked)
             .put("pdf_notifications_asked", pdfNotificationsAsked)
+            .put("ai_provider", aiProvider)
+            .put("ai_base_url", aiBaseUrl)
+            .put("ai_api_key", aiApiKey)
+            .put("ai_model", aiModel)
+            .put("ai_system_prompt", aiSystemPrompt)
     }
 
     companion object {
@@ -221,6 +238,11 @@ data class Settings(
                 prefs = Preferences.fromJson(o.optJSONObject("prefs")),
                 fingerDrawAutoChecked = o.optBoolean("finger_draw_auto_checked", false),
                 pdfNotificationsAsked = o.optBoolean("pdf_notifications_asked", false),
+                aiProvider = o.optString("ai_provider", AiPreset.OPENAI.id).ifBlank { AiPreset.OPENAI.id },
+                aiBaseUrl = o.optString("ai_base_url", AiPreset.OPENAI.baseUrl).ifBlank { AiPreset.OPENAI.baseUrl },
+                aiApiKey = o.optString("ai_api_key", ""),
+                aiModel = o.optString("ai_model", AiPreset.OPENAI.defaultModel).ifBlank { AiPreset.OPENAI.defaultModel },
+                aiSystemPrompt = o.optString("ai_system_prompt", DEFAULT_AI_SYSTEM_PROMPT),
             )
         }
 

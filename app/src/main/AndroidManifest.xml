@@ -15,6 +15,8 @@
     <!-- Drawing a PDF's pages again once its note is closed goes on after xnotes leaves the screen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The AI assistant (BYOK) calls the provider the user configures, so it needs the network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->
@@ -26,11 +28,14 @@
     </queries>
 
     <!-- Left to right in every locale: the chrome places menus and overlays by screen coordinates. -->
+    <!-- Cleartext is allowed because a local AI provider such as Ollama is reached over plain
+         HTTP on the user's own network. Hosted providers keep using HTTPS. -->
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
+        android:usesCleartextTraffic="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Xnotes">
         <activity

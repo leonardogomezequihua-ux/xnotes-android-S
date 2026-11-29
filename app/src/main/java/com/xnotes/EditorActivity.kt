@@ -95,6 +95,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.xnotes.R
 import com.xnotes.canvas.StylusButtonLatch
+import com.xnotes.ui.AiTutorPanel
 import com.xnotes.ui.DialogButton
 import com.xnotes.ui.Editor
 import com.xnotes.ui.Toolbar
@@ -349,6 +350,10 @@ private fun EditorScreen(
     // (editor.noteOpen). Every launch starts on backstage.
     var backstageView by remember { mutableStateOf(com.xnotes.ui.BackstageView.HOME) }
     var showShareChooser by remember { mutableStateOf(false) }
+    var showAiTutor by remember { mutableStateOf(false) }
+    // The tutor's conversation is kept here, not in the sheet, so closing it does not lose the chat.
+    val aiMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
+    LaunchedEffect(editor.noteOpen) { if (!editor.noteOpen) showAiTutor = false }
     var guardAction by remember { mutableStateOf<GuardRequest?>(null) }
     var pendingAfterSave by remember { mutableStateOf<(() -> Unit)?>(null) }
     // The pane an image was picked for, and where a long-press menu asked it to land. Held together
@@ -1194,7 +1199,10 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            SplitHost(editor, actions)
+            SplitHost(editor, actions, onOpenAiTutor = { showAiTutor = true })
+            if (showAiTutor && editor.noteOpen) {
+                AiTutorPanel(editor, aiMessages, onDismiss = { showAiTutor = false })
+            }
         }
     }
     // A PDF another app has written to since xnotes last did: which version it opens as is asked first.
@@ -1476,7 +1484,7 @@ private val SwallowTouches = Modifier.pointerInput(Unit) {
  * when the split opens, closes or the device turns.
  */
 @Composable
-private fun SplitHost(editor: Editor, actions: PaneActions) {
+private fun SplitHost(editor: Editor, actions: PaneActions, onOpenAiTutor: () -> Unit) {
     val second = editor.secondary
     val split = editor.noteOpen && second?.noteOpen == true
     // A pane that closed on its own leaves the other one full-screen; once neither is open the
@@ -1517,6 +1525,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions) {
                 app = editor,
                 actions = actions,
                 closable = split,
+                onOpenAiTutor = onOpenAiTutor,
                 modifier = paneSize(firstExtent),
             )
         }
@@ -1526,6 +1535,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions) {
                 app = editor,
                 actions = actions,
                 closable = split,
+                onOpenAiTutor = onOpenAiTutor,
                 modifier = paneOffset(if (split) firstExtent else 0.dp).then(paneSize(secondExtent)),
             )
         }
@@ -1557,6 +1567,7 @@ private fun EditorPane(
     app: Editor,
     actions: PaneActions,
     closable: Boolean,
+    onOpenAiTutor: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -1652,6 +1663,7 @@ private fun EditorPane(
                         onInsertAudio = { actions.onInsertAudio(editor) },
                         onRecordAudio = { actions.onRecordAudio(editor) },
                         onTakePhoto = { actions.onTakePhoto(editor) },
+                        onOpenAiTutor = onOpenAiTutor,
                     ) }
                 }
                 // The format bar runs along the bottom of the resized column, so right over the soft keyboard.

@@ -94,6 +94,7 @@ fun Toolbar(
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
+    onOpenAiTutor: () -> Unit = {},
 ) {
     // The five stroke tools use the designed vector drawables (res/drawable/ic_stroke_*),
     // tinted at the call site like every other icon; the rest use the built-in line set.
@@ -123,6 +124,8 @@ fun Toolbar(
     ToolbarFrame(
         armed = editor.tool,
         trailing = {
+            AiTutorButton(onOpenAiTutor)
+            BarEndGap()
             onClosePane?.let {
                 ClosePaneButton(it)
                 BarEndGap()
@@ -474,6 +477,13 @@ internal fun ToolbarIcon(
             }
         }
     }
+}
+
+/** Opens the AI maths tutor sheet; pinned at the bar's end like the split's close button. */
+@Composable
+internal fun AiTutorButton(onOpen: () -> Unit) {
+    Rule()
+    ToolbarIcon(XnotesIcons.magicWand, stringResource(R.string.ai_tutor), onClick = onOpen)
 }
 
 /** Closes this pane of a split, leaving the other one to fill the window. Shown on both toolbars. */

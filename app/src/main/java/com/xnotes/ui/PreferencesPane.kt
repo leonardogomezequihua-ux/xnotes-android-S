@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
@@ -67,11 +70,17 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
+import com.xnotes.ai.AiConfig
+import com.xnotes.ai.AiPreset
+import com.xnotes.ai.AiResult
+import com.xnotes.ai.AiService
 import com.xnotes.core.model.Orientation
 import com.xnotes.core.model.PageSize
 import com.xnotes.core.model.Rgba
@@ -92,6 +101,7 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** One-tap filename templates offered beside the free-text field. */
 private val NAME_TEMPLATE_PRESETS = listOf(
@@ -681,6 +691,104 @@ fun PreferencesPane(
                     sectionDropTarget = null
                 },
             )
+
+            HorizontalDivider(color = palette.border.toComposeColor())
+            SectionTitle(stringResource(R.string.pref_ai))
+            Text(stringResource(R.string.pref_ai_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+            var ai by remember { mutableStateOf(editor.aiConfig) }
+            fun updateAi(next: AiConfig) {
+                ai = next
+                editor.applyAiConfig(next)
+            }
+            FieldLabel(stringResource(R.string.ai_provider))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AiPreset.entries.forEach { preset ->
+                    Chip(preset.label, ai.provider == preset.id) {
+                        updateAi(ai.copy(provider = preset.id, baseUrl = preset.baseUrl, model = preset.defaultModel))
+                    }
+                }
+            }
+            FieldLabel(stringResource(R.string.ai_base_url))
+            OutlinedTextField(
+                value = ai.baseUrl,
+                onValueChange = { updateAi(ai.copy(baseUrl = it.trim())) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                modifier = Modifier.width(320.dp),
+            )
+            FieldLabel(stringResource(R.string.ai_api_key))
+            var showKey by remember { mutableStateOf(false) }
+            OutlinedTextField(
+                value = ai.apiKey,
+                onValueChange = { updateAi(ai.copy(apiKey = it.trim())) },
+                singleLine = true,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                trailingIcon = {
+                    IconButton(onClick = { showKey = !showKey }) {
+                        Icon(
+                            if (showKey) XnotesIcons.eyeOff else XnotesIcons.eye,
+                            stringResource(if (showKey) R.string.ai_hide_key else R.string.ai_show_key),
+                            tint = palette.textDim.toComposeColor(),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
+                modifier = Modifier.width(320.dp),
+            )
+            FieldLabel(stringResource(R.string.ai_model))
+            OutlinedTextField(
+                value = ai.model,
+                onValueChange = { updateAi(ai.copy(model = it.trim())) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.width(320.dp),
+            )
+            FieldLabel(stringResource(R.string.ai_system_prompt))
+            OutlinedTextField(
+                value = ai.systemPrompt,
+                onValueChange = { updateAi(ai.copy(systemPrompt = it)) },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier.width(320.dp),
+            )
+            val aiScope = rememberCoroutineScope()
+            val aiContext = LocalContext.current
+            var aiTesting by remember { mutableStateOf(false) }
+            var aiStatus by remember { mutableStateOf<String?>(null) }
+            var aiOk by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    enabled = !aiTesting,
+                    onClick = {
+                        aiTesting = true
+                        aiStatus = null
+                        aiScope.launch {
+                            when (val result = AiService.testConnection(ai)) {
+                                is AiResult.Success -> {
+                                    aiOk = true
+                                    aiStatus = aiContext.getString(R.string.ai_test_ok)
+                                }
+                                is AiResult.Failure -> {
+                                    aiOk = false
+                                    aiStatus = aiContext.getString(R.string.ai_test_failed, result.message)
+                                }
+                            }
+                            aiTesting = false
+                        }
+                    },
+                ) {
+                    Text(stringResource(if (aiTesting) R.string.ai_testing else R.string.ai_test_connection), fontSize = 13.sp)
+                }
+                if (aiTesting) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            }
+            aiStatus?.let {
+                Text(
+                    it,
+                    color = if (aiOk) palette.accent.toComposeColor() else MaterialTheme.colorScheme.error,
+                    fontSize = 12.sp,
+                )
+            }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_backup))

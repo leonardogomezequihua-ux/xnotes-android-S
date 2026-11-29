@@ -12,10 +12,13 @@ object SettingsBackup {
     const val FORMAT = "xnotes-settings"
     const val VERSION = 1
 
-    /** Settings about this device or its folders: the notes folder, pins, recents, per-folder views, window state. */
+    /**
+     * Settings about this device or its folders: the notes folder, pins, recents, per-folder views,
+     * window state, and the AI assistant's API key, which is BYOK and stays on this device.
+     */
     private val DEVICE_SETTINGS = setOf(
         "browse_root", "sidebar_visible", "backstage_rail", "pinned_folders", "folder_views", "recent_docs",
-        "last_folder", "render_scale", "finger_draw_auto_checked",
+        "last_folder", "render_scale", "finger_draw_auto_checked", "ai_api_key",
     )
 
     /** The same among the preferences: performance switches, and paths to this device's own files. */

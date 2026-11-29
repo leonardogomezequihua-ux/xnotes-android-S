@@ -1221,4 +1221,30 @@
     <string name="toolbar_size_compact">Compact</string>
     <string name="toolbar_size_regular">Regular</string>
     <string name="toolbar_size_comfortable">Comfortable</string>
+
+    <!-- AI assistant (BYOK) -->
+    <string name="pref_ai">AI assistant (BYOK)</string>
+    <string name="pref_ai_help">Bring your own key. The assistant uses the provider you choose below; the key is stored only in this device\'s settings and is left out of settings backups.</string>
+    <string name="ai_provider">Provider</string>
+    <string name="ai_base_url">Base URL</string>
+    <string name="ai_api_key">API key</string>
+    <string name="ai_model">Model</string>
+    <string name="ai_system_prompt">System prompt</string>
+    <string name="ai_test_connection">Test connection</string>
+    <string name="ai_testing">Testing…</string>
+    <string name="ai_test_ok">Connection OK</string>
+    <string name="ai_test_failed">Connection failed: %1$s</string>
+    <string name="ai_show_key">Show key</string>
+    <string name="ai_hide_key">Hide key</string>
+    <string name="ai_tutor">AI maths tutor</string>
+    <string name="ai_close">Close</string>
+    <string name="ai_clear_chat">Clear</string>
+    <string name="ai_copy">Copy</string>
+    <string name="ai_send">Send</string>
+    <string name="ai_copied">Copied</string>
+    <string name="ai_thinking">Thinking…</string>
+    <string name="ai_empty">Ask about a problem, a proof or a formula.</string>
+    <string name="ai_ask_placeholder">Ask a maths question…</string>
+    <string name="ai_error_prefix">Error: %1$s</string>
+    <string name="ai_setup_hint">Set up a provider in Preferences → AI assistant (BYOK).</string>
 </resources>
