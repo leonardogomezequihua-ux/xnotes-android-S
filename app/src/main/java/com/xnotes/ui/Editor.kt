@@ -521,6 +521,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** App-tracked creation times for explorer ordering (SAF exposes only last-modified). */
     private val createdStore = com.xnotes.platform.CreationTimeStore(com.xnotes.platform.JsonStore.createdTimes(appContext))
     private val docMeta = com.xnotes.platform.DocMetaStore(com.xnotes.platform.JsonStore.docMeta(appContext))
+    /** Chapters, tags and wiki links, kept in `config/knowledge_graph.json` beside the notes. */
+    val knowledge = com.xnotes.platform.KnowledgeGraphStore(com.xnotes.platform.JsonStore.knowledge(appContext))
     /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a
      *  folder of many notes fills in gradually without ever competing with the UI/render threads. */
     private val thumbDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -3214,6 +3216,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             )
         }
         if (noteOpen) saveViewState() // remember this folder note's view for next time
+        knowledge.flush() // pending chapter/tag/link edits are small but shouldn't wait out a kill
         settingsRepo.save(settings)
         // The note + session writes are heavy for a big note; run them off the main thread so pressing
         // Home never freezes the UI. The process survives to finish them; the debounced autosave during
@@ -4403,6 +4406,28 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * and the creation-time store. Falls back to the raw string for non-document URIs.
      */
     private fun documentKey(uri: String): String = com.xnotes.platform.PdfExports.keyOf(uri)
+
+    /** The knowledge index's key for the open note, or null when nothing is open. */
+    fun currentKnowledgeKey(): String? = currentUri?.let { com.xnotes.platform.PdfExports.keyOf(it) }
+
+    /**
+     * The wiki links in the open note's live text, read from the flowing text and every text box
+     * (or the canvas's own items), so the backlinks panel and graph never lag an unsaved edit.
+     */
+    fun liveWikiLinks(): List<String> {
+        if (!noteOpen) return emptyList()
+        val text = StringBuilder()
+        if (canvasOpen) {
+            for (item in infinite.document.items) if (item is com.xnotes.core.model.TextItem) text.append('\n').append(item.text)
+        } else {
+            val doc = state.document
+            text.append(doc.flow.plainText())
+            for (page in doc.pages) for (item in page.items) {
+                if (item is com.xnotes.core.model.TextItem) text.append('\n').append(item.text)
+            }
+        }
+        return com.xnotes.core.model.WikiLinks.extract(text.toString())
+    }
 
     /** The storage display name for a document/tree URI (no extension stripped), or null. */
     private fun queryDisplayName(uri: android.net.Uri): String? = runCatching {

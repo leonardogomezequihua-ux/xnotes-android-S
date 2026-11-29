@@ -158,7 +158,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.math.roundToInt
 
 /** Which pane the backstage shows on the right. */
-enum class BackstageView { HOME, PREFERENCES, ABOUT, TRASH }
+enum class BackstageView { HOME, BOOKS, GRAPH, PREFERENCES, ABOUT, TRASH }
 
 /** Whether the Home explorer is awaiting a new file/folder name. */
 private enum class CreateMode { NONE, FILE, CANVAS, FOLDER }
@@ -469,6 +469,8 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Command(XnotesIcons.home, stringResource(R.string.home), selected = nav.homeSelected) { nav.onHome() }
             nav.recent?.let { on -> Command(XnotesIcons.clock, stringResource(R.string.recent), selected = on) { nav.onRecent() } }
+            Command(XnotesIcons.bookOpen, stringResource(R.string.books), selected = nav.view == BackstageView.BOOKS) { nav.onSelectView(BackstageView.BOOKS) }
+            Command(XnotesIcons.graph, stringResource(R.string.knowledge_graph), selected = nav.view == BackstageView.GRAPH) { nav.onSelectView(BackstageView.GRAPH) }
             if (nav.colors.isNotEmpty()) {
                 SidebarLabel(stringResource(R.string.toolbar_colours))
                 nav.colors.forEach { (color, name) ->
@@ -517,6 +519,8 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             RailItem(XnotesIcons.home, stringResource(R.string.home), selected = nav.homeSelected) { nav.onHome() }
             nav.recent?.let { on -> RailItem(XnotesIcons.clock, stringResource(R.string.recent), selected = on) { nav.onRecent() } }
+            RailItem(XnotesIcons.bookOpen, stringResource(R.string.books), selected = nav.view == BackstageView.BOOKS) { nav.onSelectView(BackstageView.BOOKS) }
+            RailItem(XnotesIcons.graph, stringResource(R.string.knowledge_graph), selected = nav.view == BackstageView.GRAPH) { nav.onSelectView(BackstageView.GRAPH) }
             if (nav.pins.isNotEmpty()) Spacer(Modifier.height(8.dp))
             nav.pins.forEachIndexed { i, pin ->
                 key(pin.uri) {
@@ -582,6 +586,8 @@ private fun BackstageMain(
         Box(Modifier.weight(1f).fillMaxWidth().padding(start = PANE_GUTTER, end = PANE_GUTTER, top = 4.dp, bottom = 12.dp)) {
             when (view) {
                 BackstageView.HOME -> HomePane(editor, calls, createMode, onCreateMode, sidebarOpen, onShowSidebar, link)
+                BackstageView.BOOKS -> BooksScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
+                BackstageView.GRAPH -> com.xnotes.graph.KnowledgeGraphScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.PREFERENCES -> PreferencesPane(editor, compact, sidebarOpen, onShowSidebar, onBackToHome, onImportCodeTheme, onImportFont, onBackup)
                 BackstageView.TRASH -> TrashPane(editor, sidebarOpen, onShowSidebar, onOpenPreferences)
                 BackstageView.ABOUT -> AboutPane()
@@ -945,6 +951,7 @@ private fun ExplorerSection(
     var refreshKey by remember(root) { mutableIntStateOf(0) }
     var fieldError by remember(root) { mutableStateOf<String?>(null) }
     var renaming by remember(root) { mutableStateOf<BrowseEntry?>(null) }
+    var knowledgeTarget by remember(root) { mutableStateOf<BrowseEntry?>(null) }
     val selection = remember(root) { mutableStateListOf<BrowseEntry>() }
     // Notes picked for Merge, in pick order, while its review dialog is up.
     var merging by remember(root) { mutableStateOf<List<BrowseEntry>?>(null) }
@@ -1299,6 +1306,7 @@ private fun ExplorerSection(
                 exportPdf = { callsNow.value.exportFilePdf(it.documentUri) },
                 convert = { e -> editor.convertDocument(e.documentUri) { refreshKey++ } },
                 preview = { previewing = it },
+                knowledge = { knowledgeTarget = it },
             ),
         )
     }
@@ -1992,6 +2000,10 @@ private fun ExplorerSection(
 
     namingColor?.let { c -> ColorNameDialog(editor, c) { namingColor = null } }
 
+    knowledgeTarget?.let { entry ->
+        BookTagsDialog(editor, entryTarget(entry), onDismiss = { knowledgeTarget = null }, onSaved = { refreshKey++ })
+    }
+
     renaming?.let { entry ->
         NameDialog(
             title = if (entry.isDir) stringResource(R.string.rename_folder) else stringResource(R.string.rename_note),
@@ -2205,6 +2217,7 @@ internal fun EntryMenu(
     onNameColor: (() -> Unit)? = null,
     onMoveTo: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
+    onKnowledge: (() -> Unit)? = null,
     deleteLabel: String = stringResource(R.string.delete),
 ) {
     val palette = LocalPalette.current
@@ -2218,6 +2231,7 @@ internal fun EntryMenu(
         } else {
             if (onPreview != null) MenuItem(stringResource(R.string.preview), XnotesIcons.eye, onClick = { onDismiss(); onPreview() })
             MenuItem(stringResource(R.string.rename), XnotesIcons.edit, onClick = { onDismiss(); onRename?.invoke() })
+            if (onKnowledge != null) MenuItem(stringResource(R.string.book_and_tags), XnotesIcons.tag, onClick = { onDismiss(); onKnowledge() })
             if (onMoveTo != null) MenuItem(stringResource(R.string.move_to_folder_ellipsis), XnotesIcons.moveToFolder, onClick = { onDismiss(); onMoveTo() })
             MenuItem(stringResource(R.string.copy), XnotesIcons.copy, onClick = { onDismiss(); onCopy?.invoke() })
             MenuItem(stringResource(R.string.cut), XnotesIcons.cut, onClick = { onDismiss(); onCut?.invoke() })

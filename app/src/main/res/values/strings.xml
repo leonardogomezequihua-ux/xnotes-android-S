@@ -1258,4 +1258,45 @@
     <string name="ai_latex_empty">The AI returned no LaTeX.</string>
     <string name="ai_latex_render_failed">This LaTeX could not be typeset.</string>
     <string name="ai_latex_insert_failed">The formula could not be inserted.</string>
+
+    <!-- Books, tags and the knowledge graph -->
+    <string name="books">Books</string>
+    <string name="books_subtitle">%1$d books · %2$d notes</string>
+    <string name="books_empty">No notes to file yet</string>
+    <string name="books_hint">Open a note’s ⋮ menu and choose “Book &amp; tags” to give it a subject.</string>
+    <string name="unfiled">No book</string>
+    <string name="book_and_tags">Book &amp; tags</string>
+    <string name="book_or_subject">Book / subject</string>
+    <string name="book_hint">e.g. Linear Algebra</string>
+    <string name="tags">Tags</string>
+    <string name="all_tags">All tags</string>
+    <string name="tag_hint">Add a tag</string>
+    <string name="linked_notes">Linked notes / concepts</string>
+    <string name="link_hint">Link a note or concept</string>
+    <string name="detected_links">Detected in the note</string>
+    <string name="detected_links_hint">Write [[Another note]] in the text to link it; it is read from the note itself.</string>
+    <string name="no_detected_links">No [[wiki links]] in this note yet.</string>
+    <string name="concept">Concept</string>
+    <string name="concept_no_note">“%1$s” is a concept; no note carries that title yet.</string>
+    <string name="indexing_notes">Indexing notes…</string>
+    <string name="rescan_library">Rescan notes</string>
+    <string name="knowledge_graph">Knowledge graph</string>
+    <string name="graph_stats">%1$d notes · %2$d links</string>
+    <string name="all_books">All books</string>
+    <string name="tag_links">Tag connections</string>
+    <string name="search_graph">Search notes</string>
+    <string name="go_to_match">Go to match</string>
+    <string name="fit_to_screen">Fit to screen</string>
+    <string name="graph_empty">Nothing to map yet</string>
+    <string name="graph_empty_hint">Add notes to this folder, or link them with [[...]] in their text.</string>
+    <string name="graph_hint">Link notes with [[...]] to grow the map.</string>
+    <string name="links">Links</string>
+    <string name="links_to">Links to</string>
+    <string name="linked_from">Linked from</string>
+    <string name="no_links_yet">No links yet</string>
+    <string name="links_hint">Write [[Another note]] in the text, or add a link from Book &amp; tags.</string>
+    <string name="connections_of">Connections of this note</string>
+    <string name="links_no_note">Open a note to see its connections.</string>
+    <string name="no_backlinks">No note links here yet.</string>
+    <string name="no_notes_filtered">No notes with these filters.</string>
 </resources>
