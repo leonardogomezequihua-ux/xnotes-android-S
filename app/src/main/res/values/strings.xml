@@ -1299,4 +1299,21 @@
     <string name="links_no_note">Open a note to see its connections.</string>
     <string name="no_backlinks">No note links here yet.</string>
     <string name="no_notes_filtered">No notes with these filters.</string>
+
+    <!-- Study flow -->
+    <string name="study_flow">Study flow</string>
+    <string name="study_flow_subtitle">%1$d min today · %2$d tasks left</string>
+    <string name="study_timer">Study timer</string>
+    <string name="study_focus">Focus</string>
+    <string name="study_break">Break</string>
+    <string name="study_mode_pomodoro">Pomodoro</string>
+    <string name="study_mode_free">Free</string>
+    <string name="study_start">Start</string>
+    <string name="study_pause">Pause</string>
+    <string name="study_reset">Reset</string>
+    <string name="study_tasks">Tasks</string>
+    <string name="study_new_task">Add a task…</string>
+    <string name="study_add_task">Add task</string>
+    <string name="study_delete_task">Delete task</string>
+    <string name="study_no_tasks">No tasks yet. Add one below.</string>
 </resources>

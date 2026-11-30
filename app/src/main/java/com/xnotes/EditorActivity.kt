@@ -96,6 +96,7 @@ import androidx.lifecycle.lifecycleScope
 import com.xnotes.R
 import com.xnotes.canvas.StylusButtonLatch
 import com.xnotes.ui.AiTutorPanel
+import com.xnotes.ui.StudyTimerDialog
 import com.xnotes.ui.DialogButton
 import com.xnotes.ui.Editor
 import com.xnotes.ui.Toolbar
@@ -351,6 +352,8 @@ private fun EditorScreen(
     var backstageView by remember { mutableStateOf(com.xnotes.ui.BackstageView.HOME) }
     var showShareChooser by remember { mutableStateOf(false) }
     var showAiTutor by remember { mutableStateOf(false) }
+    // The study timer sheet over the open note; its session lives in the store, so closing it never stops the timer.
+    var showStudyTimer by remember { mutableStateOf(false) }
     // The tutor's conversation is kept here, not in the sheet, so closing it does not lose the chat.
     val aiMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
     // The pane the sheet works on: the one that asked for it, held while it is open so the preview
@@ -1210,7 +1213,12 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            SplitHost(editor, actions, onOpenAiTutor = { tutorPane = editor.active; showAiTutor = true })
+            SplitHost(
+                editor,
+                actions,
+                onOpenAiTutor = { tutorPane = editor.active; showAiTutor = true },
+                onOpenStudyTimer = { showStudyTimer = true },
+            )
             if (showAiTutor && tutorPane.noteOpen) {
                 AiTutorPanel(
                     tutorPane,
@@ -1221,6 +1229,9 @@ private fun EditorScreen(
                         showAiTutor = false
                     },
                 )
+            }
+            if (showStudyTimer) {
+                StudyTimerDialog(editor.study, onDismiss = { showStudyTimer = false })
             }
         }
     }
@@ -1503,7 +1514,7 @@ private val SwallowTouches = Modifier.pointerInput(Unit) {
  * when the split opens, closes or the device turns.
  */
 @Composable
-private fun SplitHost(editor: Editor, actions: PaneActions, onOpenAiTutor: () -> Unit) {
+private fun SplitHost(editor: Editor, actions: PaneActions, onOpenAiTutor: () -> Unit, onOpenStudyTimer: () -> Unit) {
     val second = editor.secondary
     val split = editor.noteOpen && second?.noteOpen == true
     // A pane that closed on its own leaves the other one full-screen; once neither is open the
@@ -1545,6 +1556,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions, onOpenAiTutor: () ->
                 actions = actions,
                 closable = split,
                 onOpenAiTutor = onOpenAiTutor,
+                onOpenStudyTimer = onOpenStudyTimer,
                 modifier = paneSize(firstExtent),
             )
         }
@@ -1555,6 +1567,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions, onOpenAiTutor: () ->
                 actions = actions,
                 closable = split,
                 onOpenAiTutor = onOpenAiTutor,
+                onOpenStudyTimer = onOpenStudyTimer,
                 modifier = paneOffset(if (split) firstExtent else 0.dp).then(paneSize(secondExtent)),
             )
         }
@@ -1587,6 +1600,7 @@ private fun EditorPane(
     actions: PaneActions,
     closable: Boolean,
     onOpenAiTutor: () -> Unit,
+    onOpenStudyTimer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
@@ -1644,6 +1658,7 @@ private fun EditorPane(
                         onRecordAudio = { actions.onRecordAudio(editor) },
                         onTakePhoto = { actions.onTakePhoto(editor) },
                         onOpenAiTutor = onOpenAiTutor,
+                        onOpenStudyTimer = onOpenStudyTimer,
                     )
                 }
                 ToolbarAround(bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar) { floatingBar ->
@@ -1685,6 +1700,7 @@ private fun EditorPane(
                         onRecordAudio = { actions.onRecordAudio(editor) },
                         onTakePhoto = { actions.onTakePhoto(editor) },
                         onOpenAiTutor = onOpenAiTutor,
+                        onOpenStudyTimer = onOpenStudyTimer,
                     ) }
                 }
                 // The format bar runs along the bottom of the resized column, so right over the soft keyboard.

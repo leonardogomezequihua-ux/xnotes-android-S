@@ -303,6 +303,7 @@ object XnotesIcons {
     val home = icon("M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z", "M9 22V12h6v10")
     val share = icon("M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "M16 6l-4-4-4 4", "M12 2v13")
     val check = icon("M20 6 9 17l-5-5")
+    val plus = icon("M12 5v14", "M5 12h14")
     /** A page with an arrow leaving it: pages taken out into a note of their own. */
     val extract = icon(
         "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7", "M14 3v4a1 1 0 0 0 1 1h4", "M14 3l5 5v4",
@@ -368,6 +369,11 @@ object XnotesIcons {
     val chevronUp = icon("M18 15l-6-6-6 6")
     val chevronRight = icon("M9 6l6 6-6 6")
     val clock = icon(circle(12.0, 12.0, 10.0), "M12 6v6l4 2")
+    // The study timer: a stopwatch on its crown, so it reads apart from Recent's plain clock.
+    val timer = icon("M10 2h4", circle(12.0, 12.0, 8.0), "M12 8v4l2.5 1.5")
+    // The study timer's transport: a filled play triangle, and the two bars that pause it.
+    val play = solid("M8 5.2v13.6L19 12Z")
+    val pause = solid("M7 4.5h3.5v15H7Z", "M13.5 4.5H17v15h-3.5Z")
     val restore = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
     val moveToFolder = icon(
         "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",

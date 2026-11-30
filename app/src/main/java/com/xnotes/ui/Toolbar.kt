@@ -95,6 +95,7 @@ fun Toolbar(
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onOpenAiTutor: () -> Unit = {},
+    onOpenStudyTimer: () -> Unit = {},
 ) {
     // The five stroke tools use the designed vector drawables (res/drawable/ic_stroke_*),
     // tinted at the call site like every other icon; the rest use the built-in line set.
@@ -124,6 +125,8 @@ fun Toolbar(
     ToolbarFrame(
         armed = editor.tool,
         trailing = {
+            StudyTimerButton(onOpenStudyTimer)
+            BarEndGap()
             AiTutorButton(onOpenAiTutor)
             BarEndGap()
             onClosePane?.let {
@@ -477,6 +480,13 @@ internal fun ToolbarIcon(
             }
         }
     }
+}
+
+/** Opens the study timer sheet, so a session need not leave the open note. */
+@Composable
+internal fun StudyTimerButton(onOpen: () -> Unit) {
+    Rule()
+    ToolbarIcon(XnotesIcons.timer, stringResource(R.string.study_timer), onClick = onOpen)
 }
 
 /** Opens the AI maths tutor sheet; pinned at the bar's end like the split's close button. */

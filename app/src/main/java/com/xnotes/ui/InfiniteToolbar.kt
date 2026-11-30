@@ -56,6 +56,7 @@ fun InfiniteToolbar(
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onOpenAiTutor: () -> Unit = {},
+    onOpenStudyTimer: () -> Unit = {},
 ) {
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
@@ -86,6 +87,8 @@ fun InfiniteToolbar(
     ToolbarFrame(
         armed = editor.tool,
         trailing = {
+            StudyTimerButton(onOpenStudyTimer)
+            BarEndGap()
             AiTutorButton(onOpenAiTutor)
             BarEndGap()
             onClosePane?.let {
