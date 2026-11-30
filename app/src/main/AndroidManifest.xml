@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The AI assistant (BYOK) calls the provider the user configures, so it needs the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Study Flow can write a finished session into the calendar; both are asked for when the
+         user first chooses to save one. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->

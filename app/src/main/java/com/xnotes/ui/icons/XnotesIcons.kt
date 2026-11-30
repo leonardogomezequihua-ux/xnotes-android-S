@@ -374,6 +374,7 @@ object XnotesIcons {
     // apart from the pill's outlined play/pause, which the audio rows still use.
     val playFilled = solid("M8 5.2v13.6L19 12Z")
     val pauseFilled = solid("M7 4.5h3.5v15H7Z", "M13.5 4.5H17v15h-3.5Z")
+    val stopFilled = solid(rect(7.0, 7.0, 10.0, 10.0))
     val restore = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
     val moveToFolder = icon(
         "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",

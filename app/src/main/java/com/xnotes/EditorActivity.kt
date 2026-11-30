@@ -96,6 +96,7 @@ import androidx.lifecycle.lifecycleScope
 import com.xnotes.R
 import com.xnotes.canvas.StylusButtonLatch
 import com.xnotes.ui.AiTutorPanel
+import com.xnotes.ui.StudyCalendarPrompt
 import com.xnotes.ui.StudyTimerDialog
 import com.xnotes.ui.DialogButton
 import com.xnotes.ui.Editor
@@ -1233,6 +1234,8 @@ private fun EditorScreen(
             if (showStudyTimer) {
                 StudyTimerDialog(editor.study, onDismiss = { showStudyTimer = false })
             }
+            // One prompt for the whole app: the backstage page stays composed under an open note.
+            StudyCalendarPrompt(editor.study)
         }
     }
     // A PDF another app has written to since xnotes last did: which version it opens as is asked first.

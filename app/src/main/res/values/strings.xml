@@ -1313,10 +1313,24 @@
     <string name="study_mode_free">Free</string>
     <string name="study_start">Start</string>
     <string name="study_pause">Pause</string>
+    <string name="study_stop">Stop</string>
     <string name="study_reset">Reset</string>
     <string name="study_tasks">Tasks</string>
     <string name="study_new_task">Add a task…</string>
     <string name="study_add_task">Add task</string>
     <string name="study_delete_task">Delete task</string>
     <string name="study_no_tasks">No tasks yet. Add one below.</string>
+    <plurals name="study_streak_days">
+        <item quantity="one">Current streak: %1$d day</item>
+        <item quantity="other">Current streak: %1$d days</item>
+    </plurals>
+    <string name="study_stats_week">Last 7 days · %1$d min</string>
+    <string name="study_calendar_title">Save to calendar</string>
+    <string name="study_calendar_prompt">Save this %1$d min session to your calendar?</string>
+    <string name="study_calendar_yes">Yes</string>
+    <string name="study_calendar_no">No</string>
+    <string name="study_calendar_event_title">Study · %1$d min</string>
+    <string name="study_calendar_saved">Session saved to the calendar</string>
+    <string name="study_calendar_failed">Could not save the session</string>
+    <string name="study_calendar_denied">Calendar permission is needed to save the session</string>
 </resources>

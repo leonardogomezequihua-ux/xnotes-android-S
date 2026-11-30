@@ -41,9 +41,10 @@ data class TimerConfig(
  * document's storage key, not its path.
  *
  * The running timer lives here too, in Compose state, so the backstage screen and the editor's
- * floating sheet count down **one** session rather than one each. Time is read from
- * [SystemClock.elapsedRealtime]; a tick is only a redraw, so the countdown cannot drift with the
- * frame rate and pausing/backgrounding the app does not lose seconds.
+ * floating sheet share **one** session rather than one each: Pomodoro counts its phases down, and
+ * Free counts the time studied up until it is stopped. Time is read from
+ * [SystemClock.elapsedRealtime]; a tick is only a redraw, so the clock cannot drift with the frame
+ * rate and pausing/backgrounding the app does not lose seconds.
  */
 class StudyFlowStore(private val store: JsonStore) {
 
@@ -66,8 +67,19 @@ class StudyFlowStore(private val store: JsonStore) {
     var remainingMs by mutableStateOf(0L)
         private set
 
-    /** When the running stretch ends, on the elapsed-realtime clock. */
+    /** Elapsed time of a Free run; Free counts up, so [remainingMs] has no meaning there. */
+    var elapsedMs by mutableStateOf(0L)
+        private set
+
+    /** A just-finished session the UI may offer to write into the calendar; null once answered. */
+    var pendingCalendarSession by mutableStateOf<StudySession?>(null)
+        private set
+
+    /** When the running Pomodoro stretch ends, on the elapsed-realtime clock. */
     private var endsAt = 0L
+
+    /** When the running Free count-up began, shifted back by the time already counted. */
+    private var startedAt = 0L
 
     init {
         load()
@@ -78,21 +90,47 @@ class StudyFlowStore(private val store: JsonStore) {
 
     fun start() {
         if (running) return
+        val now = SystemClock.elapsedRealtime()
+        if (mode == Mode.FREE) {
+            startedAt = now - elapsedMs
+            running = true
+            return
+        }
         if (remainingMs <= 0L) remainingMs = phaseLengthMs()
-        endsAt = SystemClock.elapsedRealtime() + remainingMs
+        endsAt = now + remainingMs
         running = true
     }
 
     fun pause() {
         if (!running) return
-        remainingMs = (endsAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        val now = SystemClock.elapsedRealtime()
+        if (mode == Mode.FREE) {
+            elapsedMs = (now - startedAt).coerceAtLeast(0L)
+        } else {
+            remainingMs = (endsAt - now).coerceAtLeast(0L)
+        }
         running = false
     }
 
     fun reset() {
         running = false
         phase = Phase.FOCUS
+        elapsedMs = 0L
         remainingMs = phaseLengthMs()
+    }
+
+    /**
+     * Ends a Free run: the whole minutes counted so far go to the history, the clock returns to
+     * 00:00, and the finished session is offered to the calendar. A run under a minute is dropped,
+     * since it is not study yet.
+     */
+    fun stopFree() {
+        if (mode != Mode.FREE) return
+        if (running) elapsedMs = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0L)
+        running = false
+        val minutes = (elapsedMs / 60_000L).toInt()
+        elapsedMs = 0L
+        if (minutes > 0) finishSession(minutes, Mode.FREE.wire)
     }
 
     fun selectMode(next: Mode) {
@@ -112,29 +150,34 @@ class StudyFlowStore(private val store: JsonStore) {
     }
 
     /**
-     * Recomputes the countdown; the UI calls this about four times a second while [running].
-     * A pomodoro hands over to its break (and back) and records the focus stretch it finished; a
-     * free run records its minutes and stops.
+     * Recomputes the clock; the UI calls this about four times a second while [running]. Free just
+     * counts up. A pomodoro hands over to its break (and back) and records the focus stretch it
+     * finished.
      */
     fun tick() {
         if (!running) return
-        val left = endsAt - SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        if (mode == Mode.FREE) {
+            elapsedMs = (now - startedAt).coerceAtLeast(0L)
+            return
+        }
+        val left = endsAt - now
         if (left > 0L) {
             remainingMs = left
             return
         }
         running = false
-        if (mode == Mode.FREE) {
-            recordSession(config.focusMinutes, Mode.FREE.wire)
-            phase = Phase.FOCUS
-        } else if (phase == Phase.FOCUS) {
-            recordSession(config.focusMinutes, Mode.POMODORO.wire)
+        if (phase == Phase.FOCUS) {
+            finishSession(config.focusMinutes, Mode.POMODORO.wire)
             phase = Phase.BREAK
         } else {
             phase = Phase.FOCUS
         }
         remainingMs = phaseLengthMs()
     }
+
+    /** What the clock shows: the pomodoro countdown, or the Free run counting up from zero. */
+    fun clockMs(): Long = if (mode == Mode.FREE) elapsedMs else remainingMs
 
     /** How long the current phase lasts, from the settings. */
     fun phaseLengthMs(): Long {
@@ -172,9 +215,56 @@ class StudyFlowStore(private val store: JsonStore) {
         }
     }
 
-    private fun recordSession(minutes: Int, mode: String) {
-        sessions.add(0, StudySession(UUID.randomUUID().toString(), System.currentTimeMillis(), minutes, mode))
+    /**
+     * Days of at least a minute of study in a row, ending today; before today's first session the
+     * run is counted from yesterday, so opening the app in the morning does not break it.
+     */
+    fun currentStreakDays(): Int {
+        val zone = ZoneId.systemDefault()
+        val studied = HashSet<LocalDate>()
+        for (session in sessions) {
+            if (session.durationMinutes < 1) continue
+            studied.add(Instant.ofEpochMilli(session.date).atZone(zone).toLocalDate())
+        }
+        var day = LocalDate.now(zone)
+        if (day !in studied) day = day.minusDays(1)
+        var streak = 0
+        while (day in studied) {
+            streak++
+            day = day.minusDays(1)
+        }
+        return streak
+    }
+
+    /** Minutes studied on each of the last seven days, oldest first and today last. */
+    fun last7DaysMinutes(): List<Int> {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val first = today.minusDays(6)
+        val totals = HashMap<LocalDate, Int>()
+        for (session in sessions) {
+            if (session.durationMinutes < 1) continue
+            val day = Instant.ofEpochMilli(session.date).atZone(zone).toLocalDate()
+            if (day.isBefore(first) || day.isAfter(today)) continue
+            totals[day] = (totals[day] ?: 0) + session.durationMinutes
+        }
+        return (0..6).map { offset -> totals[first.plusDays(offset.toLong())] ?: 0 }
+    }
+
+    /** Total minutes studied over the same seven days. */
+    fun last7DaysTotalMinutes(): Int = last7DaysMinutes().sum()
+
+    /** The calendar offer has been answered (or dismissed); stop showing it. */
+    fun dismissCalendarPrompt() {
+        pendingCalendarSession = null
+    }
+
+    private fun finishSession(minutes: Int, mode: String) {
+        if (minutes <= 0) return
+        val session = StudySession(UUID.randomUUID().toString(), System.currentTimeMillis(), minutes, mode)
+        sessions.add(0, session)
         while (sessions.size > MAX_SESSIONS) sessions.removeAt(sessions.lastIndex)
+        pendingCalendarSession = session
         save()
     }
 
