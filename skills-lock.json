@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "skills": {
+    "adaptive": {
+      "source": "android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/adaptive/SKILL.md",
+      "computedHash": "b0fc3ff25b9a3e05fab585a6c62418c3cb79ab1e91c4573b88f7944de46f2ee2"
+    },
+    "compose-component-design": {
+      "source": "chrisbanes/skills",
+      "commit": "47a65a24cd3c7859087cb26041bc43e91cb2cd67",
+      "sourceType": "github",
+      "skillPath": "skills/compose-component-design/SKILL.md",
+      "computedHash": "834339beb676fb17e6c99ce69418314b9bbb7bc6f071c5bd8293fb414431747a"
+    },
+    "compose-performance": {
+      "source": "chrisbanes/skills",
+      "commit": "47a65a24cd3c7859087cb26041bc43e91cb2cd67",
+      "sourceType": "github",
+      "skillPath": "skills/compose-performance/SKILL.md",
+      "computedHash": "53a13cc44aa7f053e18527c4a0a4ff735fcd2206e788cc57bbfc477d88d4feda"
+    },
+    "compose-state-and-effects": {
+      "source": "chrisbanes/skills",
+      "commit": "47a65a24cd3c7859087cb26041bc43e91cb2cd67",
+      "sourceType": "github",
+      "skillPath": "skills/compose-state-and-effects/SKILL.md",
+      "computedHash": "014876335d01bf3f04966a1d9e1e955cfb0eeb76985a6e0821f416aa405d674b"
+    },
+    "edge-to-edge": {
+      "source": "android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "sourceType": "github",
+      "skillPath": "system/edge-to-edge/SKILL.md",
+      "computedHash": "954c391ab845f97ce160c04c3944d6c6da3c7ad0385970353b314ee2a3aabea2"
+    },
+    "ink-app-builder": {
+      "source": "android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/ink/ink-app-builder/SKILL.md",
+      "computedHash": "7b5dcc853fd06ce73faac3e85dde5b48ece1b82f156a1d33f8acfca4aac9409e"
+    },
+    "ink-custom-brush-builder": {
+      "source": "android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/ink/ink-custom-brush-builder/SKILL.md",
+      "computedHash": "da12388b77540f79e11c310838aa49e7c541770132231d779a42366305d20942"
+    },
+    "jetpack-compose-performance": {
+      "source": "android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "sourceType": "github",
+      "skillPath": "jetpack-compose/jetpack-compose-performance/SKILL.md",
+      "computedHash": "67cc0dad9d1684821c87d3f41535ef60e54bfebd019714c94374af2dc75c0104"
+    },
+    "kotlin-concurrency-and-flow": {
+      "source": "chrisbanes/skills",
+      "commit": "47a65a24cd3c7859087cb26041bc43e91cb2cd67",
+      "sourceType": "github",
+      "skillPath": "skills/kotlin-concurrency-and-flow/SKILL.md",
+      "computedHash": "ed845c840aea54ba426ba324b168cb1e4b21d25fc3a8775b0eca202a7c8cccb8"
+    }
+  }
+}
