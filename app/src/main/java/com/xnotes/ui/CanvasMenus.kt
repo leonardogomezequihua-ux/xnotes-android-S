@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,9 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What the selection menu needs from whichever editor is open.
@@ -208,6 +212,16 @@ fun SelectionMenu(
     var styleOpen by remember { mutableStateOf(false) }
     var boxStyleOpen by remember { mutableStateOf(false) }
     var renamingAudio by remember { mutableStateOf<com.xnotes.core.model.AudioItem?>(null) }
+    val scope = rememberCoroutineScope()
+
+    // The crop is painted and flattened off the main thread: a large selection is millions of
+    // pixels. The bitmap comes back to the main thread, where handing it over sets state.
+    fun readInk(solve: Boolean) {
+        scope.launch {
+            val ink = withContext(Dispatchers.Default) { host.selectionInkForAi() }
+            if (ink != null) onInkAction?.invoke(ink, solve)
+        }
+    }
 
     val audio = host.selectedAudio()
     val crops = host.canCropSelection()
@@ -310,11 +324,11 @@ fun SelectionMenu(
                         MenuDivider()
                         MenuItem(stringResource(R.string.ai_to_latex), XnotesIcons.magicWand) {
                             overflowOpen = false
-                            host.selectionInkForAi()?.let { onInkAction(it, false) }
+                            readInk(solve = false)
                         }
                         MenuItem(stringResource(R.string.ai_solve_ink), XnotesIcons.bookOpen) {
                             overflowOpen = false
-                            host.selectionInkForAi()?.let { onInkAction(it, true) }
+                            readInk(solve = true)
                         }
                     }
                     MenuDivider()

@@ -283,7 +283,12 @@ internal fun AiTutorPanel(
                             )
                         }
                     }
-                    itemsIndexed(messages) { index, message ->
+                    itemsIndexed(
+                        items = messages,
+                        // A turn's index is its identity: the list only ever grows from the end.
+                        key = { index, _ -> index },
+                        contentType = { _, message -> message.role },
+                    ) { index, message ->
                         AiBubble(
                             message = message,
                             copied = copied == index,
