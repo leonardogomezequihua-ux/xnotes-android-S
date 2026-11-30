@@ -10,11 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +70,7 @@ internal fun StudyFlowScreen(
     onShowSidebar: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val cards = panelColors()
     var draft by remember { mutableStateOf("") }
     TimerTicker(study)
     val pending = study.tasks.count { !it.isCompleted }
@@ -75,23 +78,16 @@ internal fun StudyFlowScreen(
     Column(Modifier.fillMaxSize()) {
         KnowledgeTopBar(
             title = stringResource(R.string.study_flow),
-            subtitle = stringResource(R.string.study_flow_subtitle, study.todayMinutes(), pending),
+            subtitle = StudySummary(study, pending),
             onBack = onBackToHome,
             sidebarOpen = sidebarOpen,
             onShowSidebar = onShowSidebar,
         )
         Column(
-            Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().weight(1f).padding(start = 16.dp, end = 16.dp, top = 6.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(palette.surfaceHi.toComposeColor())
-                    .padding(vertical = 18.dp),
-                contentAlignment = Alignment.Center,
-            ) {
+            PanelCard {
                 StudyTimerBlock(study)
             }
 
@@ -110,17 +106,25 @@ internal fun StudyFlowScreen(
                     modifier = Modifier.padding(start = 2.dp).weight(1f),
                 )
             } else {
-                LazyColumn(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    contentPadding = PaddingValues(bottom = 4.dp),
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(cards.card),
                 ) {
-                    items(study.tasks, key = { it.id }) { task ->
-                        StudyTaskRow(
-                            task,
-                            onToggle = { study.setTaskCompleted(task.id, !task.isCompleted) },
-                            onDelete = { study.removeTask(task.id) },
-                        )
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 2.dp),
+                    ) {
+                        itemsIndexed(study.tasks, key = { _, task -> task.id }) { index, task ->
+                            StudyTaskRow(
+                                task,
+                                onToggle = { study.setTaskCompleted(task.id, !task.isCompleted) },
+                                onDelete = { study.removeTask(task.id) },
+                            )
+                            if (index != study.tasks.lastIndex) CardDivider(start = 52.dp)
+                        }
                     }
                 }
             }
@@ -169,25 +173,23 @@ internal fun StudyTimerDialog(study: StudyFlowStore, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
     TimerTicker(study)
     val pending = study.tasks.count { !it.isCompleted }
-    SheetDialog(title = stringResource(R.string.study_timer), onDismiss = onDismiss, width = 320.dp, gap = 10.dp) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.large)
-                .background(palette.surfaceHi.toComposeColor())
-                .padding(vertical = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+    SheetDialog(title = stringResource(R.string.study_timer), onDismiss = onDismiss) {
+        PanelCard(padding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)) {
             StudyTimerBlock(study, compact = true)
         }
         Text(
-            stringResource(R.string.study_flow_subtitle, study.todayMinutes(), pending),
+            StudySummary(study, pending),
             color = palette.textDim.toComposeColor(),
             fontSize = 12.sp,
             modifier = Modifier.padding(start = 2.dp),
         )
     }
 }
+
+/** "12 min today · 3 tasks left", with the task count in its own plural. */
+@Composable
+private fun StudySummary(study: StudyFlowStore, pending: Int): String =
+    pluralStringResource(R.plurals.study_flow_subtitle, pending, pending, study.todayMinutes())
 
 /** A redraw loop while the timer runs; idle it costs nothing, since no tick is scheduled. */
 @Composable
@@ -211,27 +213,31 @@ private fun StudyTimerBlock(study: StudyFlowStore, compact: Boolean = false) {
     }
     val control = if (compact) 48.dp else 60.dp
 
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             KnowledgeChip(
                 stringResource(R.string.study_mode_pomodoro),
                 selected = study.mode == StudyFlowStore.Mode.POMODORO,
-            ) { study.setMode(StudyFlowStore.Mode.POMODORO) }
+            ) { study.selectMode(StudyFlowStore.Mode.POMODORO) }
             KnowledgeChip(
                 stringResource(R.string.study_mode_free),
                 selected = study.mode == StudyFlowStore.Mode.FREE,
-            ) { study.setMode(StudyFlowStore.Mode.FREE) }
+            ) { study.selectMode(StudyFlowStore.Mode.FREE) }
         }
         Text(
             studyClock(study.remainingMs),
             color = palette.text.toComposeColor(),
-            fontSize = if (compact) 40.sp else 60.sp,
-            fontWeight = FontWeight.Light,
+            fontSize = if (compact) 36.sp else 56.sp,
+            fontWeight = FontWeight.Medium,
         )
         Text(label, color = palette.textDim.toComposeColor(), fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 20.dp)) {
             TimerControl(
-                icon = if (study.running) XnotesIcons.pause else XnotesIcons.play,
+                icon = if (study.running) XnotesIcons.pauseFilled else XnotesIcons.playFilled,
                 description = stringResource(if (study.running) R.string.study_pause else R.string.study_start),
                 filled = true,
                 size = control,
@@ -246,15 +252,16 @@ private fun StudyTimerBlock(study: StudyFlowStore, compact: Boolean = false) {
     }
 }
 
-/** A round transport button: filled for the main action, a card for the one beside it. */
+/** A round transport button: filled for the main action, raised off the card for the one beside it. */
 @Composable
 private fun TimerControl(icon: ImageVector, description: String, filled: Boolean, size: Dp, onClick: () -> Unit) {
     val palette = LocalPalette.current
+    val raised = panelColors().raised
     Box(
         Modifier
             .size(size)
             .clip(CircleShape)
-            .background((if (filled) palette.accent else palette.bg).toComposeColor())
+            .background(if (filled) palette.accent.toComposeColor() else raised)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -267,15 +274,16 @@ private fun TimerControl(icon: ImageVector, description: String, filled: Boolean
     }
 }
 
+/** One row of the task card: the whole row ticks it, and only the delete button removes it. */
 @Composable
 private fun StudyTaskRow(task: StudyTask, onToggle: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(palette.surfaceHi.toComposeColor())
-            .padding(start = 2.dp, end = 2.dp),
+            .heightIn(min = 52.dp)
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .padding(start = 4.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = task.isCompleted, onCheckedChange = { onToggle() })

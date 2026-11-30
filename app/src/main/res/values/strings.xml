@@ -1302,7 +1302,10 @@
 
     <!-- Study flow -->
     <string name="study_flow">Study flow</string>
-    <string name="study_flow_subtitle">%1$d min today · %2$d tasks left</string>
+    <plurals name="study_flow_subtitle">
+        <item quantity="one">%2$d min today · %1$d task left</item>
+        <item quantity="other">%2$d min today · %1$d tasks left</item>
+    </plurals>
     <string name="study_timer">Study timer</string>
     <string name="study_focus">Focus</string>
     <string name="study_break">Break</string>

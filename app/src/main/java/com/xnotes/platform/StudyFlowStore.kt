@@ -95,7 +95,7 @@ class StudyFlowStore(private val store: JsonStore) {
         remainingMs = phaseLengthMs()
     }
 
-    fun setMode(next: Mode) {
+    fun selectMode(next: Mode) {
         if (next == mode) return
         mode = next
         reset()
