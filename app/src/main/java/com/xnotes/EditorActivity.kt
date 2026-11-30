@@ -353,10 +353,17 @@ private fun EditorScreen(
     var showAiTutor by remember { mutableStateOf(false) }
     // The tutor's conversation is kept here, not in the sheet, so closing it does not lose the chat.
     val aiMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
-    LaunchedEffect(editor.noteOpen) { if (!editor.noteOpen) showAiTutor = false }
-    // A selection sent from either canvas opens the sheet that reads it.
-    LaunchedEffect(editor.aiInkRequest?.id) {
-        if (editor.aiInkRequest != null) showAiTutor = true
+    // The pane the sheet works on: the one that asked for it, held while it is open so the preview
+    // survives the request being consumed. A toolbar tap hands it the pane that has the focus.
+    var tutorPane by remember { mutableStateOf(editor) }
+    LaunchedEffect(tutorPane.noteOpen) { if (!tutorPane.noteOpen) showAiTutor = false }
+    // A selection sent from either canvas opens the sheet that reads it, on that pane.
+    LaunchedEffect(editor.aiInkRequest?.id, editor.secondary?.aiInkRequest?.id) {
+        val asking = listOfNotNull(editor, editor.secondary).firstOrNull { it.aiInkRequest != null }
+        if (asking != null) {
+            tutorPane = asking
+            showAiTutor = true
+        }
     }
     var guardAction by remember { mutableStateOf<GuardRequest?>(null) }
     var pendingAfterSave by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -1203,14 +1210,14 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            SplitHost(editor, actions, onOpenAiTutor = { showAiTutor = true })
-            if (showAiTutor && editor.noteOpen) {
+            SplitHost(editor, actions, onOpenAiTutor = { tutorPane = editor.active; showAiTutor = true })
+            if (showAiTutor && tutorPane.noteOpen) {
                 AiTutorPanel(
-                    editor,
+                    tutorPane,
                     aiMessages,
-                    request = editor.aiInkRequest,
+                    request = tutorPane.aiInkRequest,
                     onDismiss = {
-                        editor.consumeAiInkRequest()
+                        tutorPane.consumeAiInkRequest()
                         showAiTutor = false
                     },
                 )
@@ -1655,7 +1662,7 @@ private fun EditorPane(
                             onSaveAudio = { actions.onSaveAudio(editor, it) },
                             onShareAudio = { actions.onShareAudio(editor, it) },
                             onShareImage = actions.onShareImage,
-                            onInkAction = { bitmap, solve -> app.askInkToLatex(bitmap, solve) },
+                            onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
                         )
                         com.xnotes.ui.CropOverlay(canvas)
                         com.xnotes.ui.TextStyleBar(canvas)
@@ -1722,7 +1729,7 @@ private fun EditorPane(
                                 onSaveAudio = { actions.onSaveAudio(editor, it) },
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
-                                onInkAction = { bitmap, solve -> app.askInkToLatex(bitmap, solve) },
+                                onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
                             )
                             com.xnotes.ui.CropOverlay(editor)
                             com.xnotes.ui.ScreenshotMenu(editor, onShare = actions.onShareImage)

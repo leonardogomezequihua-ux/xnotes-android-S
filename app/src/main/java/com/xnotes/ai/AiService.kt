@@ -82,6 +82,14 @@ object AiService {
     private const val READ_TIMEOUT_MS = 120_000
     private const val ANTHROPIC_VERSION = "2023-06-01"
 
+    /**
+     * Said when a provider refuses an image turn. The usual cause is a text-only model, and the
+     * provider's own HTTP line never says which model to pick instead.
+     */
+    private const val VISION_UNSUPPORTED =
+        "The configured model does not accept images. Use a multimodal model " +
+            "(e.g. nvidia/nemotron-3.5-super-vl-120b-a12b or gpt-4o)."
+
     /** Chat with [messages], the last being the user's turn. */
     suspend fun chat(config: AiConfig, messages: List<AiMessage>): AiResult = request(config, messages)
 
@@ -115,6 +123,11 @@ object AiService {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AiHttpException) {
+            // A bad-request status on an image turn is how a text-only model says it cannot see;
+            // repeating the provider's own HTTP line would leave the reader guessing.
+            if (image != null && (e.status == 400 || e.status == 422)) AiResult.Failure(VISION_UNSUPPORTED)
+            else AiResult.Failure(e.message?.takeIf { it.isNotBlank() } ?: "HTTP ${e.status}")
         } catch (e: Exception) {
             AiResult.Failure(e.message?.takeIf { it.isNotBlank() } ?: "Network error")
         }
@@ -310,7 +323,7 @@ object AiService {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw AiHttpException(errorMessage(code, text))
+            if (code !in 200..299) throw AiHttpException(errorMessage(code, text), code)
             if (text.isBlank()) throw AiHttpException("The provider returned an empty response.")
             return runCatching { JSONObject(text) }.getOrElse {
                 throw AiHttpException("The provider sent a response this app could not read.")
@@ -366,5 +379,5 @@ object AiService {
         return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
     }
 
-    private class AiHttpException(message: String) : Exception(message)
+    private class AiHttpException(message: String, val status: Int = 0) : Exception(message)
 }

@@ -103,6 +103,21 @@ internal fun AiTutorPanel(
     var inkFormula by remember { mutableStateOf<Bitmap?>(null) }
     var inkError by remember { mutableStateOf<String?>(null) }
     var latexCopied by remember { mutableStateOf(false) }
+    // The request all of that belongs to. A second selection clears it, so an old preview or error
+    // is never read as one for the formula the user just picked.
+    var inkFor by remember { mutableStateOf<Long?>(null) }
+
+    // Leaving the sheet drops the conversion too: reopening it starts from nothing rather than from
+    // the preview or the error of a selection that is no longer there.
+    fun close() {
+        inkBusy = false
+        inkFor = null
+        inkCode = null
+        inkFormula = null
+        inkError = null
+        latexCopied = false
+        onDismiss()
+    }
 
     fun send() {
         val text = input.trim()
@@ -144,18 +159,21 @@ internal fun AiTutorPanel(
         }
         editor.message = context.getString(R.string.ai_formula_inserted)
         editor.consumeAiInkRequest()
-        onDismiss()
+        close()
     }
 
     // One conversion per request: the image is read once, then the request is consumed so a
     // recomposition or an empty chat never sends it again.
     LaunchedEffect(request?.id) {
         val ink = request ?: return@LaunchedEffect
+        if (inkFor != ink.id) {
+            inkFor = ink.id
+            inkCode = null
+            inkFormula = null
+            inkError = null
+            latexCopied = false
+        }
         inkBusy = true
-        inkCode = null
-        inkFormula = null
-        inkError = null
-        latexCopied = false
         if (ink.solve) messages += AiMessage.user(context.getString(R.string.ai_solve_ink_message))
         val prompt = if (ink.solve) SOLVE_PROMPT else TRANSCRIBE_PROMPT
         when (val result = AiService.chatWithImage(editor.aiConfig, ink.bitmap, prompt)) {
@@ -203,13 +221,13 @@ internal fun AiTutorPanel(
             latexCopied = false
         }
     }
-    BackHandler { onDismiss() }
+    BackHandler { close() }
 
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.28f))
-                .clickable(onClick = onDismiss),
+                .clickable { close() },
         )
         Surface(
             modifier = Modifier
@@ -241,7 +259,7 @@ internal fun AiTutorPanel(
                             Text(stringResource(R.string.ai_clear_chat), fontSize = 12.sp)
                         }
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = { close() }) {
                         Icon(
                             XnotesIcons.close,
                             contentDescription = stringResource(R.string.ai_close),
