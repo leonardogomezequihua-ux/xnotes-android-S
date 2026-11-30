@@ -40,6 +40,23 @@ class LatexSegmentsTest {
         assertEquals("x^2", cleanLatexReply("\$\$x^2\$\$"))
     }
 
+    @Test fun aConversationalReplyYieldsItsFormula() {
+        assertEquals("x^2 + 1", cleanLatexReply("Here is the LaTeX: \\[ x^2 + 1 \\]"))
+        assertEquals("\\int_0^1 x dx", cleanLatexReply("\$\$\\int_0^1 x dx\$\$"))
+        assertEquals("a+b", cleanLatexReply("So the sum is \\(a+b\\), as you can see."))
+        assertEquals("x^2", cleanLatexReply("Here you go:\n```latex\nx^2\n```\nHope that helps!"))
+    }
+
+    @Test fun aReplyWithoutAFormulaIsNull() {
+        assertNull(cleanLatexReply("La respuesta es 42"))
+        assertNull(cleanLatexReply(""))
+    }
+
+    @Test fun bareLatexFromAnObedientModelSurvives() {
+        assertEquals("x^2 + 1", cleanLatexReply("x^2 + 1"))
+        assertEquals("\\frac{1}{2}", cleanLatexReply("\\frac{1}{2}"))
+    }
+
     @Test fun proseAroundAFormulaIsKept() {
         val segments = parseLatexSegments("First simplify, then \\(a+b\\).")
         assertEquals(3, segments.size)

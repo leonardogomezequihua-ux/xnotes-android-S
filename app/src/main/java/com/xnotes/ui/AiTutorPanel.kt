@@ -164,7 +164,7 @@ internal fun AiTutorPanel(
                     messages += AiMessage.assistant(result.text)
                 } else {
                     val code = cleanLatexReply(result.text)
-                    if (code.isBlank()) {
+                    if (code.isNullOrBlank()) {
                         inkError = context.getString(R.string.ai_latex_empty)
                     } else {
                         inkCode = code
