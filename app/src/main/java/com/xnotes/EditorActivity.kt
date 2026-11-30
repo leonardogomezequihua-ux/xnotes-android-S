@@ -1636,6 +1636,7 @@ private fun EditorPane(
                         onInsertAudio = { actions.onInsertAudio(editor) },
                         onRecordAudio = { actions.onRecordAudio(editor) },
                         onTakePhoto = { actions.onTakePhoto(editor) },
+                        onOpenAiTutor = onOpenAiTutor,
                     )
                 }
                 ToolbarAround(bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar) { floatingBar ->

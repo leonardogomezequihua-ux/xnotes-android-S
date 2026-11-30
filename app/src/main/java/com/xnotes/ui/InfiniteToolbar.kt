@@ -55,6 +55,7 @@ fun InfiniteToolbar(
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
+    onOpenAiTutor: () -> Unit = {},
 ) {
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
@@ -81,10 +82,12 @@ fun InfiniteToolbar(
     // opens it, so the five colours are both the ink and the way to change it.
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
 
-    // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
+    // Pinned outside the scrolling strip, so the tutor and closing a split pane are always one tap away.
     ToolbarFrame(
         armed = editor.tool,
         trailing = {
+            AiTutorButton(onOpenAiTutor)
+            BarEndGap()
             onClosePane?.let {
                 ClosePaneButton(it)
                 BarEndGap()
