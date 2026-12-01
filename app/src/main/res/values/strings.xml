@@ -1333,4 +1333,15 @@
     <string name="study_calendar_saved">Session saved to the calendar</string>
     <string name="study_calendar_failed">Could not save the session</string>
     <string name="study_calendar_denied">Calendar permission is needed to save the session</string>
+
+    <!-- Graphing -->
+    <string name="graphing">Graphing</string>
+    <string name="graphing_subtitle">Plot explicit functions of x</string>
+    <string name="graph_equation">Equation</string>
+    <string name="graph_equation_hint">e.g. y = sin(x)</string>
+    <string name="graph_examples">Examples</string>
+    <string name="graph_plot">Graph</string>
+    <string name="graph_empty">Type an equation to plot it</string>
+    <string name="graph_reset_view">Reset view</string>
+    <string name="graph_3d_soon">Equations in x and y are 3D; that view is coming next.</string>
 </resources>

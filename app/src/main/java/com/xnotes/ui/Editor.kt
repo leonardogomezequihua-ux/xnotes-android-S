@@ -525,6 +525,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val knowledge = com.xnotes.platform.KnowledgeGraphStore(com.xnotes.platform.JsonStore.knowledge(appContext))
     /** Tasks, session history and the running study timer, kept in `config/study_flow.json`. */
     val study = com.xnotes.platform.StudyFlowStore(com.xnotes.platform.JsonStore.studyFlow(appContext))
+    /** The last plotted equation and its window, kept in `config/graphing.json`. */
+    val graphing = com.xnotes.platform.GraphingStore(com.xnotes.platform.JsonStore.graphing(appContext))
     /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a
      *  folder of many notes fills in gradually without ever competing with the UI/render threads. */
     private val thumbDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->

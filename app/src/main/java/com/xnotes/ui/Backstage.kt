@@ -158,7 +158,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.math.roundToInt
 
 /** Which pane the backstage shows on the right. */
-enum class BackstageView { HOME, BOOKS, GRAPH, STUDY, PREFERENCES, ABOUT, TRASH }
+enum class BackstageView { HOME, BOOKS, GRAPH, STUDY, GRAPHING, PREFERENCES, ABOUT, TRASH }
 
 /** Whether the Home explorer is awaiting a new file/folder name. */
 private enum class CreateMode { NONE, FILE, CANVAS, FOLDER }
@@ -472,6 +472,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
             Command(XnotesIcons.bookOpen, stringResource(R.string.books), selected = nav.view == BackstageView.BOOKS) { nav.onSelectView(BackstageView.BOOKS) }
             Command(XnotesIcons.graph, stringResource(R.string.knowledge_graph), selected = nav.view == BackstageView.GRAPH) { nav.onSelectView(BackstageView.GRAPH) }
             Command(XnotesIcons.timer, stringResource(R.string.study_flow), selected = nav.view == BackstageView.STUDY) { nav.onSelectView(BackstageView.STUDY) }
+            Command(XnotesIcons.function, stringResource(R.string.graphing), selected = nav.view == BackstageView.GRAPHING) { nav.onSelectView(BackstageView.GRAPHING) }
             if (nav.colors.isNotEmpty()) {
                 SidebarLabel(stringResource(R.string.toolbar_colours))
                 nav.colors.forEach { (color, name) ->
@@ -523,6 +524,7 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
             RailItem(XnotesIcons.bookOpen, stringResource(R.string.books), selected = nav.view == BackstageView.BOOKS) { nav.onSelectView(BackstageView.BOOKS) }
             RailItem(XnotesIcons.graph, stringResource(R.string.knowledge_graph), selected = nav.view == BackstageView.GRAPH) { nav.onSelectView(BackstageView.GRAPH) }
             RailItem(XnotesIcons.timer, stringResource(R.string.study_flow), selected = nav.view == BackstageView.STUDY) { nav.onSelectView(BackstageView.STUDY) }
+            RailItem(XnotesIcons.function, stringResource(R.string.graphing), selected = nav.view == BackstageView.GRAPHING) { nav.onSelectView(BackstageView.GRAPHING) }
             if (nav.pins.isNotEmpty()) Spacer(Modifier.height(8.dp))
             nav.pins.forEachIndexed { i, pin ->
                 key(pin.uri) {
@@ -591,6 +593,7 @@ private fun BackstageMain(
                 BackstageView.BOOKS -> BooksScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.GRAPH -> com.xnotes.graph.KnowledgeGraphScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.STUDY -> StudyFlowScreen(editor.study, onBackToHome, sidebarOpen, onShowSidebar)
+                BackstageView.GRAPHING -> com.xnotes.ui.graph.GraphingScreen(editor.graphing, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.PREFERENCES -> PreferencesPane(editor, compact, sidebarOpen, onShowSidebar, onBackToHome, onImportCodeTheme, onImportFont, onBackup)
                 BackstageView.TRASH -> TrashPane(editor, sidebarOpen, onShowSidebar, onOpenPreferences)
                 BackstageView.ABOUT -> AboutPane()

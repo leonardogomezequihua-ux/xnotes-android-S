@@ -228,6 +228,8 @@ object XnotesIcons {
         circle(18.0, 5.0, 3.0), circle(6.0, 12.0, 3.0), circle(18.0, 19.0, 3.0),
         "M8.59 13.51l6.83 3.98", "M15.41 6.51l-6.82 3.98",
     )
+    // The function grapher (Lucide "chart-line"): a pair of axes with a line traced across them.
+    val function = icon("M3 3v16a2 2 0 0 0 2 2h16", "M19 9l-5 5-4-4-3 3")
     val tag = icon(
         "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
         circle(7.5, 7.5, 1.0),

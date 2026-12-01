@@ -59,5 +59,9 @@ class JsonStore(private val file: File) {
         /** Study Flow (tasks, finished sessions and the timer's settings), under the private config directory. */
         fun studyFlow(context: Context): JsonStore =
             JsonStore(File(File(context.filesDir, "config"), "study_flow.json"))
+
+        /** The grapher's last equation, mode and viewport, under the private config directory. */
+        fun graphing(context: Context): JsonStore =
+            JsonStore(File(File(context.filesDir, "config"), "graphing.json"))
     }
 }
