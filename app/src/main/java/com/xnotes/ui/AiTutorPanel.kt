@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,13 +79,16 @@ import kotlinx.coroutines.withContext
  * reopening the sheet keeps the conversation until it is cleared.
  *
  * [request] carries a canvas selection the user asked to read; it is transcribed to LaTeX (or
- * solved) once, and a transcribed formula is previewed with Insert and Copy actions.
+ * solved) once, and a transcribed formula is previewed with Insert, Copy and Graph actions.
+ * [onGraph] hands the previewed LaTeX to the grapher; the screen that owns both closes the sheet
+ * and takes it from there.
  */
 @Composable
 internal fun AiTutorPanel(
     editor: Editor,
     messages: SnapshotStateList<AiMessage>,
     request: AiInkRequest?,
+    onGraph: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -284,6 +289,7 @@ internal fun AiTutorPanel(
                         latexCopied = latexCopied,
                         onInsert = { insertFormula() },
                         onCopy = { code -> copyLatex(code) },
+                        onGraph = onGraph,
                     )
                 }
                 LazyColumn(
@@ -369,6 +375,7 @@ internal fun AiTutorPanel(
 }
 
 /** The recognised handwriting: progress, the set formula on white, its source, and the actions. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InkPreview(
     busy: Boolean,
@@ -378,6 +385,7 @@ private fun InkPreview(
     latexCopied: Boolean,
     onInsert: () -> Unit,
     onCopy: (String) -> Unit,
+    onGraph: (String) -> Unit,
 ) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(12.dp)
@@ -433,12 +441,23 @@ private fun InkPreview(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onInsert, enabled = formula != null) {
+            // Three actions on a narrow sheet: a flow row wraps rather than clipping the last one.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(
+                    onClick = onInsert,
+                    enabled = formula != null,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
                     Text(stringResource(R.string.ai_insert_note), fontSize = 12.sp)
                 }
-                TextButton(onClick = { onCopy(latex) }) {
+                TextButton(onClick = { onCopy(latex) }, contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Text(stringResource(if (latexCopied) R.string.ai_copied else R.string.ai_copy_latex), fontSize = 12.sp)
+                }
+                TextButton(onClick = { onGraph(latex) }, contentPadding = PaddingValues(horizontal = 10.dp)) {
+                    Text(stringResource(R.string.ai_graph), fontSize = 12.sp)
                 }
             }
         }

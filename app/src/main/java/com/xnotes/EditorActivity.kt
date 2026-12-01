@@ -1225,6 +1225,19 @@ private fun EditorScreen(
                     tutorPane,
                     aiMessages,
                     request = tutorPane.aiInkRequest,
+                    // The tutor's LaTeX becomes the grapher's equation: close the sheet, take the note
+                    // off screen, and let the graph plot it on arrival (3D when it is in x and y).
+                    onGraph = { latex ->
+                        val parsed = com.xnotes.core.graph.LatexMath.parse(latex)
+                        val kind = (parsed as? com.xnotes.core.graph.LatexMath.Result.Success)
+                            ?.dimension?.kind
+                            ?: com.xnotes.core.graph.PlotKind.EXPLICIT_2D
+                        tutorPane.consumeAiInkRequest()
+                        showAiTutor = false
+                        editor.graphing.requestPlot(latex, kind)
+                        backstageView = com.xnotes.ui.BackstageView.GRAPHING
+                        guardedAll { editor.goHomeAll() }
+                    },
                     onDismiss = {
                         tutorPane.consumeAiInkRequest()
                         showAiTutor = false

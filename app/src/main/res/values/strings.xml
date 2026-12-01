@@ -1253,6 +1253,7 @@
     <string name="ai_latex_preview">Recognised LaTeX</string>
     <string name="ai_insert_note">Insert into note</string>
     <string name="ai_copy_latex">Copy LaTeX</string>
+    <string name="ai_graph">Graph</string>
     <string name="ai_formula_inserted">Formula inserted</string>
     <string name="ai_solve_ink_message">Solve the working in the selected strokes.</string>
     <string name="ai_latex_empty">The AI returned no LaTeX.</string>
@@ -1336,12 +1337,15 @@
 
     <!-- Graphing -->
     <string name="graphing">Graphing</string>
-    <string name="graphing_subtitle">Plot explicit functions of x</string>
+    <string name="graphing_subtitle">Plot curves and surfaces</string>
     <string name="graph_equation">Equation</string>
     <string name="graph_equation_hint">e.g. y = sin(x)</string>
     <string name="graph_examples">Examples</string>
+    <string name="graph_2d">2D</string>
+    <string name="graph_3d">3D</string>
     <string name="graph_plot">Graph</string>
-    <string name="graph_empty">Type an equation to plot it</string>
+    <string name="graphing_empty">Type an equation to plot it</string>
+    <string name="graphing_building">Building the surface…</string>
+    <string name="graphing_needs_3d">This equation uses y, so it needs the 3D view.</string>
     <string name="graph_reset_view">Reset view</string>
-    <string name="graph_3d_soon">Equations in x and y are 3D; that view is coming next.</string>
 </resources>

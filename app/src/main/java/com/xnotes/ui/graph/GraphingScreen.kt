@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -33,15 +34,18 @@ import androidx.compose.ui.unit.sp
 import com.xnotes.R
 import com.xnotes.core.graph.LatexMath
 import com.xnotes.core.graph.MathExpression
-import com.xnotes.core.graph.Viewport2D
+import com.xnotes.core.graph.PlotKind
+import com.xnotes.core.graph.SurfaceMesh
 import com.xnotes.platform.GraphingStore
 import com.xnotes.ui.KnowledgeTopBar
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 
 /** On screens at least this wide the panel sits beside the plot instead of above it. */
 private const val WIDE_WIDTH_DP = 720
@@ -50,8 +54,9 @@ private const val WIDE_WIDTH_DP = 720
 private const val SAVE_DELAY_MS = 500L
 
 /**
- * The grapher: the equation panel and the 2D canvas, the panel above the plot on a phone and
- * beside it on a wide screen. The window survives a visit (and a restart) through [GraphingStore].
+ * The grapher: the equation panel and the plot, the panel above it on a phone and beside it on a
+ * wide screen. The 2D window and the 3D camera survive a visit (and a restart) through
+ * [GraphingStore], which can also hand in an equation from the tutor's LaTeX preview.
  */
 @Composable
 internal fun GraphingScreen(
@@ -61,46 +66,71 @@ internal fun GraphingScreen(
     onShowSidebar: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val emptyText = stringResource(R.string.graph_empty)
-    val threeDText = stringResource(R.string.graph_3d_soon)
+    val emptyText = stringResource(R.string.graphing_empty)
+    val needs3dText = stringResource(R.string.graphing_needs_3d)
+    val buildingText = stringResource(R.string.graphing_building)
+    val mode = store.kind
 
+    val restored = remember(store) { parsedExpression(store.equation) }
     var text by remember(store) { mutableStateOf(store.equation) }
-    var plotted by remember(store) { mutableStateOf(restoredCurve(store.equation)) }
-    var error by remember(store) { mutableStateOf<String?>(null) }
-    var notice by remember(store) { mutableStateOf<String?>(null) }
+    var plotted by remember(store) { mutableStateOf(restored) }
+    // A stored equation that needs the other view should say so, not silently show a blank plot.
+    var error by remember(store) {
+        mutableStateOf(
+            if (mode == PlotKind.EXPLICIT_2D && restored?.variables?.contains("y") == true) needs3dText else null,
+        )
+    }
 
-    fun commit(equation: String) {
+    fun commit(equation: String, kind: PlotKind) {
         val trimmed = equation.trim()
         if (trimmed.isEmpty()) {
             plotted = null
             error = null
-            notice = null
             return
         }
         when (val result = LatexMath.parse(trimmed)) {
-            is LatexMath.Result.Failure -> {
-                error = result.message
-                notice = null
-            }
+            is LatexMath.Result.Failure -> error = result.message
             is LatexMath.Result.Success -> {
-                error = null
-                store.setEquation(trimmed)
-                store.setKind(result.dimension.kind)
-                store.save()
-                if (result.dimension == LatexMath.Dimension.THREE_D) {
-                    plotted = null
-                    notice = threeDText
-                } else {
-                    plotted = result.expression
-                    notice = null
+                if (kind == PlotKind.EXPLICIT_2D && result.dimension == LatexMath.Dimension.THREE_D) {
+                    error = needs3dText
+                    return
                 }
+                error = null
+                plotted = result.expression
+                store.updateEquation(trimmed)
+                store.save()
             }
         }
     }
 
-    // A pan moves the window many times a second; only the window it settles on is written.
+    fun changeMode(kind: PlotKind) {
+        store.updateKind(kind)
+        store.save()
+        val usesY = plotted?.variables?.contains("y") == true
+        error = if (kind == PlotKind.EXPLICIT_2D && usesY) needs3dText else null
+    }
+
+    // An equation handed in by the tutor's LaTeX preview is plotted once, on arrival.
+    val incoming = store.request
+    LaunchedEffect(incoming) {
+        if (incoming != null) {
+            store.updateKind(incoming.kind)
+            text = incoming.latex
+            commit(incoming.latex, incoming.kind)
+            store.consumeRequest()
+        }
+    }
+
+    // The surface is sampled off the main thread; the canvas draws as soon as it lands.
+    val solidExpression = if (mode == PlotKind.EXPLICIT_3D) plotted else null
+    val mesh by produceState<SurfaceMesh?>(null, solidExpression) {
+        val expression = solidExpression
+        value = if (expression == null) null else withContext(Dispatchers.Default) { SurfaceMesh.build(expression) }
+    }
+
+    // A pan moves the view many times a second; only the view it settles on is written.
     LaunchedEffect(store) {
-        snapshotFlow { store.viewport }
+        snapshotFlow { store.viewport to store.camera }
             .drop(1)
             .collectLatest {
                 delay(SAVE_DELAY_MS)
@@ -116,7 +146,7 @@ internal fun GraphingScreen(
             sidebarOpen = sidebarOpen,
             onShowSidebar = onShowSidebar,
             actions = {
-                IconButton(onClick = { store.resetViewport() }, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = { store.resetView() }, modifier = Modifier.size(44.dp)) {
                     Icon(
                         XnotesIcons.refresh,
                         stringResource(R.string.graph_reset_view),
@@ -127,27 +157,31 @@ internal fun GraphingScreen(
             },
         )
 
-        val message = notice ?: if (plotted == null) emptyText else null
+        val plane = if (mode == PlotKind.EXPLICIT_2D) plotted?.takeIf { "y" !in it.variables } else null
+        val message = when {
+            mode == PlotKind.EXPLICIT_3D && plotted == null -> emptyText
+            mode == PlotKind.EXPLICIT_3D && mesh == null -> buildingText
+            mode == PlotKind.EXPLICIT_2D && plane == null -> emptyText
+            else -> null
+        }
         val wide = LocalConfiguration.current.screenWidthDp >= WIDE_WIDTH_DP
         if (wide) {
             Row(
                 Modifier.fillMaxWidth().weight(1f).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                GraphSurface(
-                    plotted,
-                    { store.viewport },
-                    { store.setViewport(it) },
-                    message,
-                    Modifier.weight(1f).fillMaxHeight(),
-                )
+                GraphSurface(message, Modifier.weight(1f).fillMaxHeight()) {
+                    PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                }
                 EquationPanel(
                     text = text,
+                    mode = mode,
+                    onModeChange = { changeMode(it) },
                     onTextChange = { text = it },
-                    onPlot = { commit(text) },
+                    onPlot = { commit(text, mode) },
                     onPickExample = { example ->
                         text = example
-                        commit(example)
+                        commit(example, mode)
                     },
                     error = error,
                     modifier = Modifier.width(320.dp).fillMaxHeight(),
@@ -160,38 +194,60 @@ internal fun GraphingScreen(
             ) {
                 EquationPanel(
                     text = text,
+                    mode = mode,
+                    onModeChange = { changeMode(it) },
                     onTextChange = { text = it },
-                    onPlot = { commit(text) },
+                    onPlot = { commit(text, mode) },
                     onPickExample = { example ->
                         text = example
-                        commit(example)
+                        commit(example, mode)
                     },
                     error = error,
                 )
-                GraphSurface(
-                    plotted,
-                    { store.viewport },
-                    { store.setViewport(it) },
-                    message,
-                    Modifier.fillMaxWidth().weight(1f),
-                )
+                GraphSurface(message, Modifier.fillMaxWidth().weight(1f)) {
+                    PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                }
             }
         }
     }
 }
 
-/** The plot on its own, with a hint across it while there is nothing to draw. */
+/** The canvas of the mode being shown. */
+@Composable
+private fun PlotView(
+    mode: PlotKind,
+    plane: MathExpression?,
+    mesh: SurfaceMesh?,
+    store: GraphingStore,
+    modifier: Modifier = Modifier,
+) {
+    if (mode == PlotKind.EXPLICIT_3D) {
+        GraphCanvas3D(
+            mesh = mesh,
+            camera = { store.camera },
+            onCameraChange = { store.updateCamera(it) },
+            modifier = modifier,
+        )
+    } else {
+        GraphCanvas2D(
+            expression = plane,
+            viewport = { store.viewport },
+            onViewportChange = { store.updateViewport(it) },
+            modifier = modifier,
+        )
+    }
+}
+
+/** The plot on its own, with a hint across it while there is nothing (or nothing yet) to draw. */
 @Composable
 private fun GraphSurface(
-    expression: MathExpression?,
-    viewport: () -> Viewport2D,
-    onViewportChange: (Viewport2D) -> Unit,
     message: String?,
     modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     val palette = LocalPalette.current
     Box(modifier.clip(MaterialTheme.shapes.medium).background(palette.bg.toComposeColor())) {
-        GraphCanvas2D(expression, viewport, onViewportChange, Modifier.fillMaxSize())
+        content()
         if (message != null) {
             Text(
                 message,
@@ -204,11 +260,9 @@ private fun GraphSurface(
     }
 }
 
-/** The curve a stored equation describes, if it is a 2D one the canvas can draw. */
-private fun restoredCurve(equation: String): MathExpression? {
+/** The curve a stored equation describes, when it parses. */
+private fun parsedExpression(equation: String): MathExpression? {
     if (equation.isBlank()) return null
     val result = LatexMath.parse(equation)
-    return (result as? LatexMath.Result.Success)
-        ?.takeIf { it.dimension == LatexMath.Dimension.TWO_D }
-        ?.expression
+    return (result as? LatexMath.Result.Success)?.expression
 }
