@@ -35,7 +35,11 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +72,10 @@ private const val SAVE_DELAY_MS = 500L
  * wide screen. The 2D window and the 3D camera survive a visit (and a restart) through
  * [GraphingStore], which can also hand in an equation from the tutor's LaTeX preview.
  *
+ * The field carries a [TextFieldValue] rather than a string so the math keypad can write at the
+ * caret. While the field has focus the keypad takes the bottom of the screen; ABC hands typing to
+ * the system keyboard and the field's `123` icon brings the keypad back.
+ *
  * [onInsertGraph] takes the plot as a PNG for the note it was opened from, and is null when there
  * is no note to put it in; the button that uses it explains that rather than disappearing.
  */
@@ -86,7 +94,9 @@ internal fun GraphingScreen(
     val mode = store.kind
 
     val restored = remember(store) { parsedExpression(store.equation) }
-    var text by remember(store) { mutableStateOf(store.equation) }
+    var text by remember(store) {
+        mutableStateOf(TextFieldValue(store.equation, TextRange(store.equation.length)))
+    }
     var plotted by remember(store) { mutableStateOf(restored) }
     // A stored equation that needs the other view should say so, not silently show a blank plot.
     var error by remember(store) {
@@ -124,12 +134,31 @@ internal fun GraphingScreen(
         error = if (kind == PlotKind.EXPLICIT_2D && usesY) needs3dText else null
     }
 
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    var fieldFocused by remember { mutableStateOf(false) }
+    // False while the field is read-only and the math keypad types for it; ABC turns it on.
+    var abcMode by remember { mutableStateOf(false) }
+    LaunchedEffect(abcMode) {
+        if (abcMode) keyboard?.show() else keyboard?.hide()
+    }
+    LaunchedEffect(fieldFocused) {
+        if (!fieldFocused) abcMode = false
+    }
+
+    /** Draw what was typed and put the keyboards away, so the plot is in view. */
+    fun plot() {
+        commit(text.text, mode)
+        abcMode = false
+        focusManager.clearFocus()
+    }
+
     // An equation handed in by the tutor's LaTeX preview is plotted once, on arrival.
     val incoming = store.request
     LaunchedEffect(incoming) {
         if (incoming != null) {
             store.updateKind(incoming.kind)
-            text = incoming.latex
+            text = TextFieldValue(incoming.latex, TextRange(incoming.latex.length))
             commit(incoming.latex, incoming.kind)
             store.consumeRequest()
         }
@@ -194,6 +223,7 @@ internal fun GraphingScreen(
         }
     }
 
+    val keypadVisible = fieldFocused && !abcMode
     Column(Modifier.fillMaxSize()) {
         KnowledgeTopBar(
             title = stringResource(R.string.graphing),
@@ -239,18 +269,24 @@ internal fun GraphingScreen(
                         mode = mode,
                         onModeChange = { changeMode(it) },
                         onTextChange = { text = it },
-                        onPlot = { commit(text, mode) },
+                        onPlot = { plot() },
                         onPickExample = { example ->
-                            text = example
+                            text = TextFieldValue(example, TextRange(example.length))
                             commit(example, mode)
                         },
                         canInsert = onInsertGraph != null && !capturing,
                         onInsert = { insertIntoNote() },
+                        mathMode = !abcMode,
+                        onFocusChange = { fieldFocused = it },
+                        onShowMathKeys = { abcMode = false },
                         error = error,
                     )
                 }
             }
         } else {
+            // While the field has focus the panel is what matters: it takes the room and scrolls,
+            // and the keypad below it does the typing. Plot, and the plot returns.
+            val editing = fieldFocused
             Column(
                 Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -260,19 +296,35 @@ internal fun GraphingScreen(
                     mode = mode,
                     onModeChange = { changeMode(it) },
                     onTextChange = { text = it },
-                    onPlot = { commit(text, mode) },
+                    onPlot = { plot() },
                     onPickExample = { example ->
-                        text = example
+                        text = TextFieldValue(example, TextRange(example.length))
                         commit(example, mode)
                     },
                     canInsert = onInsertGraph != null && !capturing,
                     onInsert = { insertIntoNote() },
+                    mathMode = !abcMode,
+                    onFocusChange = { fieldFocused = it },
+                    onShowMathKeys = { abcMode = false },
                     error = error,
+                    modifier = if (editing) Modifier.weight(1f).verticalScroll(rememberScrollState()) else Modifier,
                 )
-                GraphSurface(message, Modifier.fillMaxWidth().weight(1f).then(capturePlot)) {
-                    PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                if (!editing) {
+                    GraphSurface(message, Modifier.fillMaxWidth().weight(1f).then(capturePlot)) {
+                        PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                    }
                 }
             }
+        }
+
+        if (keypadVisible) {
+            MathKeypad(
+                latex = text.text,
+                onInsert = { snippet, cursorOffset -> text = text.insertAtCursor(snippet, cursorOffset) },
+                onBackspace = { text = text.deleteBackward() },
+                onAbc = { abcMode = true },
+                onGraph = { plot() },
+            )
         }
     }
 }

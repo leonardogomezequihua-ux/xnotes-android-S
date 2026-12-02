@@ -1348,6 +1348,10 @@
     <string name="graph_insert_needs_note">Open a note first to insert the graph</string>
     <string name="graph_inserted">Graph inserted</string>
     <string name="graph_insert_failed">Could not insert the graph</string>
+    <string name="graph_keypad_space">Space</string>
+    <string name="graph_keypad_abc">ABC</string>
+    <string name="graph_keypad_copied">Copied</string>
+    <string name="graph_math_keys">123</string>
     <string name="graphing_empty">Type an equation to plot it</string>
     <string name="graphing_building">Building the surface…</string>
     <string name="graphing_needs_3d">This equation uses y, so it needs the 3D view.</string>

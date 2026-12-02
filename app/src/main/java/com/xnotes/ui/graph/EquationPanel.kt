@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,10 +29,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -80,24 +83,43 @@ private const val PREVIEW_SIZE_PT = 18.0
  * The equation field: the 2D/3D mode, the equation set on paper, what to plot, a few one-tap
  * examples, and the button that draws it. The panel owns no state — the screen keeps the draft and
  * the mode so a chip can plot the text it just set.
+ *
+ * In math mode the field is read-only and the keypad does the typing; the ABC key on the keypad
+ * leaves math mode so the system keyboard can, and the field's trailing `123` leads back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EquationPanel(
-    text: String,
+    text: TextFieldValue,
     mode: PlotKind,
     onModeChange: (PlotKind) -> Unit,
-    onTextChange: (String) -> Unit,
+    onTextChange: (TextFieldValue) -> Unit,
     onPlot: () -> Unit,
     onPickExample: (String) -> Unit,
     /** The plot can go back to the note it was opened from; false when there is no such note. */
     canInsert: Boolean,
     onInsert: () -> Unit,
+    /** The custom keypad is the field's keyboard; false lets the system one through. */
+    mathMode: Boolean,
+    onFocusChange: (Boolean) -> Unit,
+    onShowMathKeys: () -> Unit,
     error: String?,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val examples = if (mode == PlotKind.EXPLICIT_3D) EXAMPLES_3D else EXAMPLES_2D
+    val mathKeys: (@Composable () -> Unit)? = if (mathMode) null else {
+        {
+            TextButton(onClick = onShowMathKeys) {
+                Text(
+                    stringResource(R.string.graph_math_keys),
+                    color = palette.accent.toComposeColor(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
     PanelCard(modifier) {
         Row(
             Modifier.fillMaxWidth(),
@@ -124,17 +146,19 @@ internal fun EquationPanel(
             }
         }
         Spacer(Modifier.height(8.dp))
-        if (text.isNotBlank()) {
-            EquationPreview(text)
+        if (text.text.isNotBlank()) {
+            EquationPreview(text.text)
             Spacer(Modifier.height(8.dp))
         }
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
             placeholder = { Text(stringResource(R.string.graph_equation_hint), fontSize = 13.sp) },
             singleLine = true,
+            readOnly = mathMode,
             isError = error != null,
+            trailingIcon = mathKeys,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onPlot() }),
         )
@@ -158,7 +182,7 @@ internal fun EquationPanel(
             stringResource(R.string.graph_plot),
             Modifier.fillMaxWidth(),
             ButtonKind.CONFIRM,
-            enabled = text.isNotBlank(),
+            enabled = text.text.isNotBlank(),
             onClick = onPlot,
         )
         Spacer(Modifier.height(8.dp))
