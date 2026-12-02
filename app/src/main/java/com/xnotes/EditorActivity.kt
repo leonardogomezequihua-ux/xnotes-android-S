@@ -360,6 +360,8 @@ private fun EditorScreen(
     // The pane the sheet works on: the one that asked for it, held while it is open so the preview
     // survives the request being consumed. A toolbar tap hands it the pane that has the focus.
     var tutorPane by remember { mutableStateOf(editor) }
+    // The note the grapher will put its picture back into; captured before the note has to close.
+    var graphReturn by remember { mutableStateOf<GraphReturn?>(null) }
     LaunchedEffect(tutorPane.noteOpen) { if (!tutorPane.noteOpen) showAiTutor = false }
     // A selection sent from either canvas opens the sheet that reads it, on that pane.
     LaunchedEffect(editor.aiInkRequest?.id, editor.secondary?.aiInkRequest?.id) {
@@ -767,6 +769,53 @@ private fun EditorScreen(
         }
     }
 
+    /**
+     * The note a graph was opened from: its URI and the page it was left on. Null when nothing has
+     * been open yet, so the grapher has nowhere to put the picture.
+     */
+    fun graphReturnOf(pane: Editor): GraphReturn? = pane.currentUri?.let { uri ->
+        val name = displayNameOf(resolver, Uri.parse(uri))
+        GraphReturn(
+            uri = uri,
+            name = name,
+            canvas = pane.canvasOpen ||
+                com.xnotes.core.util.DocumentKind.ofName(name ?: "") == com.xnotes.core.util.DocumentKind.CANVAS,
+            pageIndex = pane.state.currentPageIndex(),
+        )
+    }
+
+    /**
+     * Take the grapher's picture back to the note it came from: close the grapher, reopen the note
+     * (it was detached to show the graph), go to the page it was left on and insert the PNG the
+     * same way a picked picture lands.
+     */
+    fun insertGraph(target: GraphReturn, png: ByteArray) {
+        if (png.isEmpty()) {
+            editor.message = context.getString(R.string.graph_insert_failed)
+            return
+        }
+        backstageView = com.xnotes.ui.BackstageView.HOME
+        scope.launch {
+            openInto(editor, target.uri)
+            if (!editor.noteOpen) {
+                editor.message = context.getString(R.string.graph_insert_failed)
+                return@launch
+            }
+            val inserted = if (editor.canvasOpen) {
+                editor.infinite.insertImage(png)
+            } else {
+                if (target.pageIndex in editor.state.document.pages.indices) {
+                    editor.state.goToPage(target.pageIndex)
+                }
+                editor.insertImage(png)
+                true
+            }
+            editor.message = context.getString(
+                if (inserted) R.string.graph_inserted else R.string.graph_insert_failed,
+            )
+        }
+    }
+
     fun openTreeFile(uriStr: String) {
         scope.launch { openInto(editor, uriStr) }
     }
@@ -1076,7 +1125,11 @@ private fun EditorScreen(
             com.xnotes.ui.Backstage(
                 editor = editor,
                 view = backstageView,
-                onSelectView = { backstageView = it },
+                onSelectView = { view ->
+                    if (view == com.xnotes.ui.BackstageView.GRAPHING) graphReturn = graphReturnOf(editor)
+                    backstageView = view
+                },
+                onInsertGraph = graphReturn?.let { target -> { png: ByteArray -> insertGraph(target, png) } },
                 onExitApp = { (context as? android.app.Activity)?.finish() },
                 onImportCodeTheme = { importCodeThemeLauncher.launch(arrayOf("*/*")) },
                 onImportFont = { importFontLauncher.launch(arrayOf("*/*")) },
@@ -1234,6 +1287,7 @@ private fun EditorScreen(
                             ?: com.xnotes.core.graph.PlotKind.EXPLICIT_2D
                         tutorPane.consumeAiInkRequest()
                         showAiTutor = false
+                        graphReturn = graphReturnOf(tutorPane)
                         editor.graphing.requestPlot(latex, kind)
                         backstageView = com.xnotes.ui.BackstageView.GRAPHING
                         guardedAll { editor.goHomeAll() }
@@ -1403,6 +1457,17 @@ private class PendingPages(val editor: Editor, val pages: List<Int>)
 
 /** A side-panel "Insert PDF" waiting on the picker: the pane, and the page its pages go after. */
 private class PendingPdfInsert(val editor: Editor, val after: Int)
+
+/**
+ * Where the grapher was opened from: the note's URI, what to call it, whether it was a canvas, and
+ * the page it was left on. Captured before the note closes so the picture can come back to it.
+ */
+private class GraphReturn(
+    val uri: String,
+    val name: String?,
+    val canvas: Boolean,
+    val pageIndex: Int,
+)
 
 /** Explorer picks waiting on the file their PDFs go to; [onStarted] runs once one is chosen. */
 private class PendingPdfs(val picked: List<com.xnotes.ui.BrowseEntry>, val onStarted: () -> Unit)

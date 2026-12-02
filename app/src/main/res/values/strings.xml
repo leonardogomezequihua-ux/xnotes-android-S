@@ -1344,6 +1344,10 @@
     <string name="graph_2d">2D</string>
     <string name="graph_3d">3D</string>
     <string name="graph_plot">Graph</string>
+    <string name="graph_insert_note">Insert into note</string>
+    <string name="graph_insert_needs_note">Open a note first to insert the graph</string>
+    <string name="graph_inserted">Graph inserted</string>
+    <string name="graph_insert_failed">Could not insert the graph</string>
     <string name="graphing_empty">Type an equation to plot it</string>
     <string name="graphing_building">Building the surface…</string>
     <string name="graphing_needs_3d">This equation uses y, so it needs the 3D view.</string>

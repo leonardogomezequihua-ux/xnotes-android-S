@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
@@ -89,6 +90,9 @@ internal fun EquationPanel(
     onTextChange: (String) -> Unit,
     onPlot: () -> Unit,
     onPickExample: (String) -> Unit,
+    /** The plot can go back to the note it was opened from; false when there is no such note. */
+    canInsert: Boolean,
+    onInsert: () -> Unit,
     error: String?,
     modifier: Modifier = Modifier,
 ) {
@@ -157,6 +161,24 @@ internal fun EquationPanel(
             enabled = text.isNotBlank(),
             onClick = onPlot,
         )
+        Spacer(Modifier.height(8.dp))
+        SheetButton(
+            stringResource(R.string.graph_insert_note),
+            Modifier.fillMaxWidth(),
+            ButtonKind.PLAIN,
+            enabled = canInsert,
+            onClick = onInsert,
+        )
+        if (!canInsert) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.graph_insert_needs_note),
+                color = palette.textDim.toComposeColor(),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

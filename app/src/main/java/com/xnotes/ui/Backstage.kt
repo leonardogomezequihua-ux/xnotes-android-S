@@ -206,6 +206,8 @@ fun Backstage(
     onImportTemplate: () -> Unit = {},
     /** The New note screen asked to make a cover or page template from a picture. */
     onTemplateFromImage: (com.xnotes.core.template.TemplateKind) -> Unit = {},
+    /** The grapher's "Insert into note": the plot as a PNG for the note it was opened from, when known. */
+    onInsertGraph: ((ByteArray) -> Unit)? = null,
 ) {
     // Below this width the sidebar becomes a slide-over drawer instead of a persistent pane.
     val compact = LocalConfiguration.current.screenWidthDp < COMPACT_WIDTH_DP
@@ -226,7 +228,7 @@ fun Backstage(
     )
     // The backstage is the root of the stack — ordinary base content, not a dialog. The activity
     // window already runs edge-to-edge with the system bars hidden (EditorActivity.applyFullscreen).
-    BackstageContent(editor, compact, view, onSelectView, calls, onExitApp, onImportCodeTheme, onImportFont, onBackup)
+    BackstageContent(editor, compact, view, onSelectView, calls, onExitApp, onImportCodeTheme, onImportFont, onBackup, onInsertGraph)
 }
 
 /** Width at or above which the sidebar is a persistent pane rather than a drawer. */
@@ -262,6 +264,7 @@ private fun BackstageContent(
     onImportCodeTheme: () -> Unit,
     onImportFont: () -> Unit,
     onBackup: (Boolean) -> Unit,
+    onInsertGraph: ((ByteArray) -> Unit)?,
 ) {
     val palette = LocalPalette.current
     var createMode by remember { mutableStateOf(CreateMode.NONE) }
@@ -352,6 +355,7 @@ private fun BackstageContent(
             BackstageMain(
                 Modifier.fillMaxSize(), editor, view, compact, drawerOpen, { animateClose = true; drawerOpen = true }, { selectView(BackstageView.HOME) },
                 calls, createMode, { createMode = it }, onImportCodeTheme, onImportFont, onBackup, link, { selectView(BackstageView.PREFERENCES) },
+                onInsertGraph,
             )
             AnimatedVisibility(
                 visible = drawerOpen,
@@ -390,6 +394,7 @@ private fun BackstageContent(
                 },
                 editor, view, compact, true, { setRailed(false) }, { selectView(BackstageView.HOME) },
                 calls, createMode, { createMode = it }, onImportCodeTheme, onImportFont, onBackup, link, { selectView(BackstageView.PREFERENCES) },
+                onInsertGraph,
             )
             // Both stay composed so a fold never pays to build one; only the current one is measured and placed.
             Layout(
@@ -562,6 +567,7 @@ private fun BackstageMain(
     onBackup: (Boolean) -> Unit,
     link: ExplorerLink,
     onOpenPreferences: () -> Unit,
+    onInsertGraph: ((ByteArray) -> Unit)?,
 ) {
     val palette = LocalPalette.current
     Column(modifier) {
@@ -593,7 +599,7 @@ private fun BackstageMain(
                 BackstageView.BOOKS -> BooksScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.GRAPH -> com.xnotes.graph.KnowledgeGraphScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.STUDY -> StudyFlowScreen(editor.study, onBackToHome, sidebarOpen, onShowSidebar)
-                BackstageView.GRAPHING -> com.xnotes.ui.graph.GraphingScreen(editor.graphing, onBackToHome, sidebarOpen, onShowSidebar)
+                BackstageView.GRAPHING -> com.xnotes.ui.graph.GraphingScreen(editor.graphing, onBackToHome, sidebarOpen, onShowSidebar, onInsertGraph)
                 BackstageView.PREFERENCES -> PreferencesPane(editor, compact, sidebarOpen, onShowSidebar, onBackToHome, onImportCodeTheme, onImportFont, onBackup)
                 BackstageView.TRASH -> TrashPane(editor, sidebarOpen, onShowSidebar, onOpenPreferences)
                 BackstageView.ABOUT -> AboutPane()

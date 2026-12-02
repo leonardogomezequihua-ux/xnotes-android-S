@@ -1,5 +1,6 @@
 package com.xnotes.ui.graph
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,11 +24,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -43,10 +49,12 @@ import com.xnotes.ui.KnowledgeTopBar
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** On screens at least this wide the panel sits beside the plot instead of above it. */
@@ -59,6 +67,9 @@ private const val SAVE_DELAY_MS = 500L
  * The grapher: the equation panel and the plot, the panel above it on a phone and beside it on a
  * wide screen. The 2D window and the 3D camera survive a visit (and a restart) through
  * [GraphingStore], which can also hand in an equation from the tutor's LaTeX preview.
+ *
+ * [onInsertGraph] takes the plot as a PNG for the note it was opened from, and is null when there
+ * is no note to put it in; the button that uses it explains that rather than disappearing.
  */
 @Composable
 internal fun GraphingScreen(
@@ -66,6 +77,7 @@ internal fun GraphingScreen(
     onBackToHome: () -> Unit,
     sidebarOpen: Boolean,
     onShowSidebar: () -> Unit,
+    onInsertGraph: ((ByteArray) -> Unit)?,
 ) {
     val palette = LocalPalette.current
     val emptyText = stringResource(R.string.graphing_empty)
@@ -140,6 +152,48 @@ internal fun GraphingScreen(
             }
     }
 
+    val scope = rememberCoroutineScope()
+    val plotLayer = rememberGraphicsLayer()
+    var capturing by remember { mutableStateOf(false) }
+
+    // The plot is recorded as it draws, so the picture is exactly what is on screen: grid, axes,
+    // curve or surface. The layer is drawn back in the same pass that records it.
+    val capturePlot = remember(plotLayer) {
+        Modifier.drawWithContent {
+            plotLayer.record { this@drawWithContent.drawContent() }
+            drawLayer(plotLayer)
+        }
+    }
+
+    fun insertIntoNote() {
+        val deliver = onInsertGraph ?: return
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            val png = try {
+                val image = plotLayer.toImageBitmap()
+                withContext(Dispatchers.IO) {
+                    ByteArrayOutputStream().use { out ->
+                        if (image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            out.toByteArray()
+                        } else {
+                            ByteArray(0)
+                        }
+                    }
+                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                ByteArray(0)
+            } finally {
+                capturing = false
+            }
+            // An empty PNG still goes out: the host owns the "could not insert" message, and the
+            // graph stays where it is until the note has taken the picture.
+            deliver(png)
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         KnowledgeTopBar(
             title = stringResource(R.string.graphing),
@@ -172,7 +226,7 @@ internal fun GraphingScreen(
                 Modifier.fillMaxWidth().weight(1f).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                GraphSurface(message, Modifier.weight(1f).fillMaxHeight()) {
+                GraphSurface(message, Modifier.weight(1f).fillMaxHeight().then(capturePlot)) {
                     PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
                 }
                 // The panel can outgrow a short landscape window once the formula preview is up;
@@ -190,6 +244,8 @@ internal fun GraphingScreen(
                             text = example
                             commit(example, mode)
                         },
+                        canInsert = onInsertGraph != null && !capturing,
+                        onInsert = { insertIntoNote() },
                         error = error,
                     )
                 }
@@ -209,9 +265,11 @@ internal fun GraphingScreen(
                         text = example
                         commit(example, mode)
                     },
+                    canInsert = onInsertGraph != null && !capturing,
+                    onInsert = { insertIntoNote() },
                     error = error,
                 )
-                GraphSurface(message, Modifier.fillMaxWidth().weight(1f)) {
+                GraphSurface(message, Modifier.fillMaxWidth().weight(1f).then(capturePlot)) {
                     PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
                 }
             }
