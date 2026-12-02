@@ -1,33 +1,54 @@
 package com.xnotes.ui.graph
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
+import com.xnotes.core.graph.LatexMath
 import com.xnotes.core.graph.PlotKind
+import com.xnotes.latex.LatexEngine
 import com.xnotes.ui.ButtonKind
+import com.xnotes.ui.LatexFormulaImage
 import com.xnotes.ui.PanelCaption
 import com.xnotes.ui.PanelCard
 import com.xnotes.ui.PanelChip
 import com.xnotes.ui.SheetButton
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Curves offered as one-tap chips in 2D; plain algebra and LaTeX are both read by the parser. */
 private val EXAMPLES_2D = listOf(
@@ -48,10 +69,16 @@ private val EXAMPLES_3D = listOf(
     "e^(-x^2 - y^2)",
 )
 
+/** How long the field rests before the preview is set: live enough, and it skips half-typed commands. */
+private const val PREVIEW_DEBOUNCE_MS = 200L
+
+/** The point size the preview is set at; the paper strip scales a wide formula down to fit. */
+private const val PREVIEW_SIZE_PT = 18.0
+
 /**
- * The equation field: the 2D/3D mode, what to plot, a few one-tap examples, and the button that
- * draws it. The panel owns no state — the screen keeps the draft and the mode so a chip can plot
- * the text it just set.
+ * The equation field: the 2D/3D mode, the equation set on paper, what to plot, a few one-tap
+ * examples, and the button that draws it. The panel owns no state — the screen keeps the draft and
+ * the mode so a chip can plot the text it just set.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,7 +119,11 @@ internal fun EquationPanel(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+        if (text.isNotBlank()) {
+            EquationPreview(text)
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
@@ -126,5 +157,45 @@ internal fun EquationPanel(
             enabled = text.isNotBlank(),
             onClick = onPlot,
         )
+    }
+}
+
+/**
+ * The right-hand side of the equation as the app's LaTeX engine sets it, on a strip of white paper
+ * above the field. Typing paces the engine: a formula is only set once the field has rested, and
+ * one that will not set (a half-typed `\frac`, say) leaves the last good one up instead of
+ * flickering away. The render is off the main thread and cached by the engine.
+ */
+@Composable
+private fun EquationPreview(text: String) {
+    val body = remember(text) { LatexMath.rightHandSideOf(text) }
+    val rendered by produceState<Bitmap?>(null, body) {
+        if (body.isBlank()) return@produceState
+        delay(PREVIEW_DEBOUNCE_MS)
+        value = withContext(Dispatchers.IO) { LatexEngine.render(body, sizePt = PREVIEW_SIZE_PT) }
+    }
+    var lastSet by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(rendered, body) {
+        when {
+            rendered != null -> lastSet = rendered
+            body.isBlank() -> lastSet = null
+        }
+    }
+    val painted = rendered ?: lastSet
+    Box(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (painted != null) {
+            // The engine paints at export scale, so the image keeps its natural size and shrinks
+            // only when the formula is wider than the paper.
+            BoxWithConstraints {
+                LatexFormulaImage(painted, maxWidth = maxWidth)
+            }
+        }
     }
 }

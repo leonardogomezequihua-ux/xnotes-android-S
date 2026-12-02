@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -173,19 +175,24 @@ internal fun GraphingScreen(
                 GraphSurface(message, Modifier.weight(1f).fillMaxHeight()) {
                     PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
                 }
-                EquationPanel(
-                    text = text,
-                    mode = mode,
-                    onModeChange = { changeMode(it) },
-                    onTextChange = { text = it },
-                    onPlot = { commit(text, mode) },
-                    onPickExample = { example ->
-                        text = example
-                        commit(example, mode)
-                    },
-                    error = error,
-                    modifier = Modifier.width(320.dp).fillMaxHeight(),
-                )
+                // The panel can outgrow a short landscape window once the formula preview is up;
+                // scrolling keeps the last chip and the Graph button reachable.
+                Column(
+                    Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                ) {
+                    EquationPanel(
+                        text = text,
+                        mode = mode,
+                        onModeChange = { changeMode(it) },
+                        onTextChange = { text = it },
+                        onPlot = { commit(text, mode) },
+                        onPickExample = { example ->
+                            text = example
+                            commit(example, mode)
+                        },
+                        error = error,
+                    )
+                }
             }
         } else {
             Column(

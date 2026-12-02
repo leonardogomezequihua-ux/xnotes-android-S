@@ -28,7 +28,7 @@ object LatexMath {
 
     /** Parses [source] and classifies it; a failure carries a message fit to show the user. */
     fun parse(source: String): Result {
-        val equation = rightHandSide(source.trim())
+        val equation = rightHandSideOf(source.trim())
         if (equation.isBlank()) return Result.Failure("Type an equation first")
         val normalized = try {
             normalize(equation)
@@ -88,7 +88,8 @@ object LatexMath {
     /** `y = …`, `z = …`, `f(x) = …` and `g(x) = …` name the left side rather than the function. */
     private val EQUATION_LABEL = Regex("(?i)^\\s*(?:[yz]|f\\s*\\(\\s*x\\s*\\)|g\\s*\\(\\s*x\\s*\\))\\s*=")
 
-    private fun rightHandSide(source: String): String = source.replaceFirst(EQUATION_LABEL, "").trim()
+    /** [source] without a leading `y =`, `z =`, `f(x) =` or `g(x) =`, trimmed. */
+    internal fun rightHandSideOf(source: String): String = source.replaceFirst(EQUATION_LABEL, "").trim()
 
     private fun replaceCommands(source: String): String {
         val out = StringBuilder(source.length)

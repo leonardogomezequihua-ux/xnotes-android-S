@@ -33,8 +33,10 @@ private const val QUAD_MASK = 0xFFFFFL
 
 /**
  * The 3D plot: the surface of `z = f(x, y)` as a shaded mesh, drawn back to front so nearer quads
- * cover the ones behind them. Dragging with one finger turns the surface, two fingers pinch to zoom
- * and drag to move it.
+ * cover the ones behind them. Each cell is ordered by its farthest corner, with the cell's index as
+ * a stable tie-break: a cell that reaches deep behind its neighbours is painted first, so its far
+ * end cannot show through the cell in front. Dragging with one finger turns the surface, two
+ * fingers pinch to zoom and drag to move it.
  *
  * The camera comes in as a lambda and is read in the draw and gesture blocks, so orbiting redraws
  * the mesh without recomposing the screen above it. The mesh itself is built once, off the main
@@ -130,7 +132,7 @@ internal fun GraphCanvas3D(
                 maxOf(maxOf(x0, x1), maxOf(x2, x3)) - minOf(minOf(x0, x1), minOf(x2, x3)) +
                     maxOf(maxOf(y0, y1), maxOf(y2, y3)) - minOf(minOf(y0, y1), minOf(y2, y3))
                 ).coerceAtLeast(2f)
-            val grow = 1f + 0.6f / extent
+            val grow = 1f + 1.4f / extent
 
             quadPath.rewind()
             quadPath.moveTo(centreX + (x0 - centreX) * grow, centreY + (y0 - centreY) * grow)
@@ -145,7 +147,7 @@ internal fun GraphCanvas3D(
 
 /**
  * The projected mesh, reused across frames: the screen positions of every vertex and the quads in
- * paint order. Reallocated only when the mesh itself changes.
+ * paint order, farthest corner first. Reallocated only when the mesh itself changes.
  */
 private class SolidScene {
 
@@ -169,9 +171,13 @@ private class SolidScene {
         val quads = mesh.quads
         for (quad in 0 until mesh.quadCount) {
             val base = quad * 4
-            val depth = (depths[quads[base]] + depths[quads[base + 1]] +
-                depths[quads[base + 2]] + depths[quads[base + 3]]) * 0.25f
-            keys[quad] = (orderedBits(depth).toLong() shl 20) or quad.toLong()
+            // Farthest corner, not the average: a steep cell spans a wide depth range, and its far
+            // end has to sit behind the cells it overlaps.
+            val farthest = maxOf(
+                maxOf(depths[quads[base]], depths[quads[base + 1]]),
+                maxOf(depths[quads[base + 2]], depths[quads[base + 3]]),
+            )
+            keys[quad] = (orderedBits(farthest).toLong() shl 20) or quad.toLong()
         }
         Arrays.sort(keys)
     }
