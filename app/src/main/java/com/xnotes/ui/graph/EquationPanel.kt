@@ -99,6 +99,9 @@ internal fun EquationPanel(
     /** The plot can go back to the note it was opened from; false when there is no such note. */
     canInsert: Boolean,
     onInsert: () -> Unit,
+    /** Whether the 3D surface draws its mesh grid over the shaded sheet. */
+    wireframe: Boolean,
+    onToggleWireframe: () -> Unit,
     /** The custom keypad is the field's keyboard; false lets the system one through. */
     mathMode: Boolean,
     onFocusChange: (Boolean) -> Unit,
@@ -175,6 +178,16 @@ internal fun EquationPanel(
         ) {
             for (example in examples) {
                 PanelChip(example, onClick = { onPickExample(example) })
+            }
+        }
+        if (mode == PlotKind.EXPLICIT_3D) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                PanelChip(
+                    stringResource(R.string.graph_wireframe),
+                    selected = wireframe,
+                    onClick = onToggleWireframe,
+                )
             }
         }
         Spacer(Modifier.height(12.dp))

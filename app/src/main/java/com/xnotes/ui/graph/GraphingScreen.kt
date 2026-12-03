@@ -139,6 +139,7 @@ internal fun GraphingScreen(
     var fieldFocused by remember { mutableStateOf(false) }
     // False while the field is read-only and the math keypad types for it; ABC turns it on.
     var abcMode by remember { mutableStateOf(false) }
+    var wireframe by remember(store) { mutableStateOf(true) }
     LaunchedEffect(abcMode) {
         if (abcMode) keyboard?.show() else keyboard?.hide()
     }
@@ -257,7 +258,7 @@ internal fun GraphingScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GraphSurface(message, Modifier.weight(1f).fillMaxHeight().then(capturePlot)) {
-                    PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                    PlotView(mode, plane, mesh, store, wireframe, Modifier.fillMaxSize())
                 }
                 // The panel can outgrow a short landscape window once the formula preview is up;
                 // scrolling keeps the last chip and the Graph button reachable.
@@ -276,6 +277,8 @@ internal fun GraphingScreen(
                         },
                         canInsert = onInsertGraph != null && !capturing,
                         onInsert = { insertIntoNote() },
+                        wireframe = wireframe,
+                        onToggleWireframe = { wireframe = !wireframe },
                         mathMode = !abcMode,
                         onFocusChange = { fieldFocused = it },
                         onShowMathKeys = { abcMode = false },
@@ -303,6 +306,8 @@ internal fun GraphingScreen(
                     },
                     canInsert = onInsertGraph != null && !capturing,
                     onInsert = { insertIntoNote() },
+                    wireframe = wireframe,
+                    onToggleWireframe = { wireframe = !wireframe },
                     mathMode = !abcMode,
                     onFocusChange = { fieldFocused = it },
                     onShowMathKeys = { abcMode = false },
@@ -311,7 +316,7 @@ internal fun GraphingScreen(
                 )
                 if (!editing) {
                     GraphSurface(message, Modifier.fillMaxWidth().weight(1f).then(capturePlot)) {
-                        PlotView(mode, plane, mesh, store, Modifier.fillMaxSize())
+                        PlotView(mode, plane, mesh, store, wireframe, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -336,6 +341,7 @@ private fun PlotView(
     plane: MathExpression?,
     mesh: SurfaceMesh?,
     store: GraphingStore,
+    wireframe: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (mode == PlotKind.EXPLICIT_3D) {
@@ -343,6 +349,7 @@ private fun PlotView(
             mesh = mesh,
             camera = { store.camera },
             onCameraChange = { store.updateCamera(it) },
+            wireframe = wireframe,
             modifier = modifier,
         )
     } else {

@@ -1356,4 +1356,5 @@
     <string name="graphing_building">Building the surface…</string>
     <string name="graphing_needs_3d">This equation uses y, so it needs the 3D view.</string>
     <string name="graph_reset_view">Reset view</string>
+    <string name="graph_wireframe">Wireframe</string>
 </resources>

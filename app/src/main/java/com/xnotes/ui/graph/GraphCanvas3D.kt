@@ -1,5 +1,6 @@
 package com.xnotes.ui.graph
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -7,64 +8,125 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.LocalDensity
 import com.xnotes.core.graph.Camera3D
-import com.xnotes.core.graph.Projection3D
+import com.xnotes.core.graph.RasterImage
 import com.xnotes.core.graph.SurfaceMesh
+import com.xnotes.core.graph.SurfaceRasterizer
+import com.xnotes.core.graph.SurfaceStyle
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
-import java.util.Arrays
-
-/** How many steps the surface shade is quantised into between the background and the accent. */
-private const val SHADE_COUNT = 16
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /** How far one dragged pixel turns the surface. */
 private const val ORBIT_DEGREES_PER_PIXEL = 0.3f
 
-/** The low 20 bits of a paint-order key hold the quad's index. */
-private const val QUAD_MASK = 0xFFFFFL
+/** The pause after the last gesture before the frame is rendered again at full sample density. */
+private const val QUALITY_DELAY_MS = 110L
 
 /**
- * The 3D plot: the surface of `z = f(x, y)` as a shaded mesh, drawn back to front so nearer quads
- * cover the ones behind them. Each cell is ordered by its farthest corner, with the cell's index as
- * a stable tie-break: a cell that reaches deep behind its neighbours is painted first, so its far
- * end cannot show through the cell in front. Dragging with one finger turns the surface, two
- * fingers pinch to zoom and drag to move it.
+ * The 3D plot: the surface of `z = f(x, y)`, drawn by the software rasteriser and shown as one
+ * bitmap.
  *
- * The camera comes in as a lambda and is read in the draw and gesture blocks, so orbiting redraws
- * the mesh without recomposing the screen above it. The mesh itself is built once, off the main
- * thread, by the screen.
+ * The rasteriser runs on `Dispatchers.Default`, so orbiting never blocks the UI. A gesture gets a
+ * quick 1× frame first; once the camera rests, the frame is redrawn at 2× and filtered down, which
+ * is what takes the stair-step off the silhouette. The camera comes in as a lambda and is read in
+ * the snapshot flow and gesture block, so a drag never recomposes the screen above it. Dragging
+ * with one finger turns the surface; two fingers pinch to zoom and drag to move it.
+ *
+ * [wireframe] is read from the equation panel's toggle: off, the surface is a clean shaded sheet.
  */
 @Composable
 internal fun GraphCanvas3D(
     mesh: SurfaceMesh?,
     camera: () -> Camera3D,
     onCameraChange: (Camera3D) -> Unit,
+    wireframe: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
+    val density = LocalDensity.current.density
     val background = palette.bg.toComposeColor()
-    val shades = remember(palette) {
-        val accent = palette.accent.toComposeColor()
-        val dark = lerp(background, accent, 0.3f)
-        List(SHADE_COUNT) { step -> lerp(dark, accent, step / (SHADE_COUNT - 1f)) }
+    val style = remember(palette, wireframe, density) {
+        SurfaceStyle(
+            background = background.toArgb(),
+            axis = palette.textDim.toComposeColor().toArgb(),
+            grid = palette.border.toComposeColor().copy(alpha = 0.4f).toArgb(),
+            label = palette.textDim.toComposeColor().toArgb(),
+            wire = palette.text.toComposeColor().copy(alpha = 0.5f).toArgb(),
+            wireframe = wireframe,
+            density = density,
+        )
     }
-    val scene = remember { SolidScene() }
-    val quadPath = remember { Path() }
+
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     val currentCamera by rememberUpdatedState(camera)
     val currentOnChange by rememberUpdatedState(onCameraChange)
+
+    // A new surface (or none) makes the old picture meaningless; drop it rather than show a lie.
+    LaunchedEffect(mesh) {
+        if (mesh == null) frame = null
+    }
+
+    // One renderer at a time: a gesture conflates to its latest camera, so stale frames are never
+    // queued, and the quick frame is replaced by the sampled one once the camera rests.
+    LaunchedEffect(mesh, style, canvasSize) {
+        val solid = mesh ?: return@LaunchedEffect
+        val size = canvasSize
+        if (size.width <= 0 || size.height <= 0) return@LaunchedEffect
+        snapshotFlow { currentCamera() }
+            .conflate()
+            .collectLatest { cam ->
+                frame = withContext(Dispatchers.Default) {
+                    val context = currentCoroutineContext()
+                    SurfaceRasterizer.render(
+                        solid, cam, size.width, size.height, style,
+                        supersample = 1,
+                        isCancelled = { !context.isActive },
+                    ).toImageBitmap()
+                }
+                delay(QUALITY_DELAY_MS)
+                frame = withContext(Dispatchers.Default) {
+                    val context = currentCoroutineContext()
+                    SurfaceRasterizer.render(
+                        solid, cam, size.width, size.height, style,
+                        supersample = 2,
+                        isCancelled = { !context.isActive },
+                    ).toImageBitmap()
+                }
+            }
+    }
 
     Canvas(
         modifier
             .background(background)
             .clipToBounds()
+            .onSizeChanged { canvasSize = it }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -102,98 +164,21 @@ internal fun GraphCanvas3D(
                 }
             },
     ) {
-        val solid = mesh ?: return@Canvas
-        if (size.width <= 0f || size.height <= 0f) return@Canvas
-        scene.prepare(solid, currentCamera(), size.width, size.height)
-
-        val quads = solid.quads
-        // Farthest first: painter's algorithm. The keys sort ascending by depth.
-        for (order in solid.quadCount - 1 downTo 0) {
-            val quad = scene.quadAt(order)
-            val base = quad * 4
-            val i0 = quads[base]
-            val i1 = quads[base + 1]
-            val i2 = quads[base + 2]
-            val i3 = quads[base + 3]
-            val x0 = scene.xs[i0]
-            val y0 = scene.ys[i0]
-            val x1 = scene.xs[i1]
-            val y1 = scene.ys[i1]
-            val x2 = scene.xs[i2]
-            val y2 = scene.ys[i2]
-            val x3 = scene.xs[i3]
-            val y3 = scene.ys[i3]
-
-            // Grow each quad by about half a pixel about its centre: neighbouring fills then share
-            // their edge instead of leaving an antialiased hairline of background between them.
-            val centreX = (x0 + x1 + x2 + x3) * 0.25f
-            val centreY = (y0 + y1 + y2 + y3) * 0.25f
-            val extent = (
-                maxOf(maxOf(x0, x1), maxOf(x2, x3)) - minOf(minOf(x0, x1), minOf(x2, x3)) +
-                    maxOf(maxOf(y0, y1), maxOf(y2, y3)) - minOf(minOf(y0, y1), minOf(y2, y3))
-                ).coerceAtLeast(2f)
-            val grow = 1f + 1.4f / extent
-
-            quadPath.rewind()
-            quadPath.moveTo(centreX + (x0 - centreX) * grow, centreY + (y0 - centreY) * grow)
-            quadPath.lineTo(centreX + (x1 - centreX) * grow, centreY + (y1 - centreY) * grow)
-            quadPath.lineTo(centreX + (x2 - centreX) * grow, centreY + (y2 - centreY) * grow)
-            quadPath.lineTo(centreX + (x3 - centreX) * grow, centreY + (y3 - centreY) * grow)
-            quadPath.close()
-            drawPath(quadPath, shades[(solid.lighting[quad] * (SHADE_COUNT - 1)).toInt().coerceIn(0, SHADE_COUNT - 1)])
-        }
-    }
-}
-
-/**
- * The projected mesh, reused across frames: the screen positions of every vertex and the quads in
- * paint order, farthest corner first. Reallocated only when the mesh itself changes.
- */
-private class SolidScene {
-
-    private var mesh: SurfaceMesh? = null
-    private var depths = FloatArray(0)
-    private var keys = LongArray(0)
-    var xs = FloatArray(0)
-        private set
-    var ys = FloatArray(0)
-        private set
-
-    fun prepare(mesh: SurfaceMesh, camera: Camera3D, width: Float, height: Float) {
-        if (mesh !== this.mesh) {
-            this.mesh = mesh
-            xs = FloatArray(mesh.vertexCount)
-            ys = FloatArray(mesh.vertexCount)
-            depths = FloatArray(mesh.vertexCount)
-            keys = LongArray(mesh.quadCount)
-        }
-        Projection3D.project(mesh.vertices, camera, width, height, xs, ys, depths)
-        val quads = mesh.quads
-        for (quad in 0 until mesh.quadCount) {
-            val base = quad * 4
-            // Farthest corner, not the average: a steep cell spans a wide depth range, and its far
-            // end has to sit behind the cells it overlaps.
-            val farthest = maxOf(
-                maxOf(depths[quads[base]], depths[quads[base + 1]]),
-                maxOf(depths[quads[base + 2]], depths[quads[base + 3]]),
+        val image = frame
+        if (image != null) {
+            drawImage(
+                image = image,
+                dstOffset = IntOffset.Zero,
+                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                filterQuality = FilterQuality.Medium,
             )
-            keys[quad] = (orderedBits(farthest).toLong() shl 20) or quad.toLong()
         }
-        Arrays.sort(keys)
     }
-
-    /** The quad at [order] in paint order, farthest first. */
-    fun quadAt(order: Int): Int = (keys[order] and QUAD_MASK).toInt()
 }
 
-/**
- * A float turned into an int that sorts in the same order as the float, negatives included, so
- * depths can be packed into one sortable long per quad.
- */
-private fun orderedBits(value: Float): Int {
-    val bits = java.lang.Float.floatToIntBits(value)
-    return if (bits >= 0) bits else bits.inv()
-}
+/** The rasteriser's frame as a bitmap the canvas can draw; safe to build off the main thread. */
+private fun RasterImage.toImageBitmap(): ImageBitmap =
+    Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 
 /** A yaw kept in (-180, 180] so a long orbit neither grows without bound nor loses its heading. */
 private fun wrapDegrees(degrees: Float): Float {
