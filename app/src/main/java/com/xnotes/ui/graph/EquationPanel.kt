@@ -102,6 +102,9 @@ internal fun EquationPanel(
     /** Whether the 3D surface draws its mesh grid over the shaded sheet. */
     wireframe: Boolean,
     onToggleWireframe: () -> Unit,
+    /** How many cells the 3D mesh is sampled on and whether settled frames are supersampled. */
+    quality: GraphQuality,
+    onQualityChange: (GraphQuality) -> Unit,
     /** The custom keypad is the field's keyboard; false lets the system one through. */
     mathMode: Boolean,
     onFocusChange: (Boolean) -> Unit,
@@ -188,6 +191,22 @@ internal fun EquationPanel(
                     selected = wireframe,
                     onClick = onToggleWireframe,
                 )
+            }
+            Spacer(Modifier.height(6.dp))
+            // A phone that still stutters gives up mesh cells and smoothing; a bigger screen or a
+            // plot headed for a note can afford both.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (option in GraphQuality.entries) {
+                    PanelChip(
+                        when (option) {
+                            GraphQuality.BALANCED -> stringResource(R.string.graph_quality_balanced)
+                            GraphQuality.PERFORMANCE -> stringResource(R.string.graph_quality_performance)
+                            GraphQuality.QUALITY -> stringResource(R.string.graph_quality_quality)
+                        },
+                        selected = quality == option,
+                        onClick = { onQualityChange(option) },
+                    )
+                }
             }
         }
         Spacer(Modifier.height(12.dp))

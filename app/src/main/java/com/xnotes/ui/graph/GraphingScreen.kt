@@ -68,6 +68,17 @@ private const val WIDE_WIDTH_DP = 720
 private const val SAVE_DELAY_MS = 500L
 
 /**
+ * How much work the 3D plot is allowed: the grid the surface is sampled on and whether the settled
+ * frame is supersampled. Balanced is the default; Performance is for phones that still stutter,
+ * and Quality is for a tablet or a frame that is going into a note.
+ */
+internal enum class GraphQuality(val steps: Int, val antialias: Boolean) {
+    BALANCED(SurfaceMesh.STEPS, true),
+    PERFORMANCE(20, false),
+    QUALITY(40, true),
+}
+
+/**
  * The grapher: the equation panel and the plot, the panel above it on a phone and beside it on a
  * wide screen. The 2D window and the 3D camera survive a visit (and a restart) through
  * [GraphingStore], which can also hand in an equation from the tutor's LaTeX preview.
@@ -140,6 +151,7 @@ internal fun GraphingScreen(
     // False while the field is read-only and the math keypad types for it; ABC turns it on.
     var abcMode by remember { mutableStateOf(false) }
     var wireframe by remember(store) { mutableStateOf(true) }
+    var quality by remember(store) { mutableStateOf(GraphQuality.BALANCED) }
     LaunchedEffect(abcMode) {
         if (abcMode) keyboard?.show() else keyboard?.hide()
     }
@@ -167,9 +179,11 @@ internal fun GraphingScreen(
 
     // The surface is sampled off the main thread; the canvas draws as soon as it lands.
     val solidExpression = if (mode == PlotKind.EXPLICIT_3D) plotted else null
-    val mesh by produceState<SurfaceMesh?>(null, solidExpression) {
+    val mesh by produceState<SurfaceMesh?>(null, solidExpression, quality) {
         val expression = solidExpression
-        value = if (expression == null) null else withContext(Dispatchers.Default) { SurfaceMesh.build(expression) }
+        value = if (expression == null) null else withContext(Dispatchers.Default) {
+            SurfaceMesh.build(expression, steps = quality.steps)
+        }
     }
 
     // A pan moves the view many times a second; only the view it settles on is written.
@@ -258,7 +272,7 @@ internal fun GraphingScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 GraphSurface(message, Modifier.weight(1f).fillMaxHeight().then(capturePlot)) {
-                    PlotView(mode, plane, mesh, store, wireframe, Modifier.fillMaxSize())
+                    PlotView(mode, plane, mesh, store, wireframe, quality, Modifier.fillMaxSize())
                 }
                 // The panel can outgrow a short landscape window once the formula preview is up;
                 // scrolling keeps the last chip and the Graph button reachable.
@@ -279,6 +293,8 @@ internal fun GraphingScreen(
                         onInsert = { insertIntoNote() },
                         wireframe = wireframe,
                         onToggleWireframe = { wireframe = !wireframe },
+                        quality = quality,
+                        onQualityChange = { quality = it },
                         mathMode = !abcMode,
                         onFocusChange = { fieldFocused = it },
                         onShowMathKeys = { abcMode = false },
@@ -308,6 +324,8 @@ internal fun GraphingScreen(
                     onInsert = { insertIntoNote() },
                     wireframe = wireframe,
                     onToggleWireframe = { wireframe = !wireframe },
+                    quality = quality,
+                    onQualityChange = { quality = it },
                     mathMode = !abcMode,
                     onFocusChange = { fieldFocused = it },
                     onShowMathKeys = { abcMode = false },
@@ -316,7 +334,7 @@ internal fun GraphingScreen(
                 )
                 if (!editing) {
                     GraphSurface(message, Modifier.fillMaxWidth().weight(1f).then(capturePlot)) {
-                        PlotView(mode, plane, mesh, store, wireframe, Modifier.fillMaxSize())
+                        PlotView(mode, plane, mesh, store, wireframe, quality, Modifier.fillMaxSize())
                     }
                 }
             }
@@ -342,6 +360,7 @@ private fun PlotView(
     mesh: SurfaceMesh?,
     store: GraphingStore,
     wireframe: Boolean,
+    quality: GraphQuality,
     modifier: Modifier = Modifier,
 ) {
     if (mode == PlotKind.EXPLICIT_3D) {
@@ -350,6 +369,7 @@ private fun PlotView(
             camera = { store.camera },
             onCameraChange = { store.updateCamera(it) },
             wireframe = wireframe,
+            antialias = quality.antialias,
             modifier = modifier,
         )
     } else {

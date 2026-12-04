@@ -32,7 +32,8 @@ enum class SurfacePalette {
 
 /**
  * How a frame is painted: the app's own colours around and under the surface, whether the mesh
- * grid is drawn over it, and how large a label is on this screen.
+ * grid is drawn over it, whether the axes carry their ticks and labels, and how large a label is
+ * on this screen.
  */
 data class SurfaceStyle(
     val palette: SurfacePalette = SurfacePalette.PARULA,
@@ -42,6 +43,8 @@ data class SurfaceStyle(
     val label: Int = 0xFF46515E.toInt(),
     val wire: Int = 0x8846515E.toInt(),
     val wireframe: Boolean = true,
+    /** Ticks, numbers and axis titles. Off for a frame drawn while the camera is moving. */
+    val annotations: Boolean = true,
     /** Pixels per dp, so the axes and their labels are sized in the units the rest of the UI uses. */
     val density: Float = 2f,
 )
@@ -283,7 +286,7 @@ object SurfaceRasterizer {
             }
 
             drawBox(view, domain, z0, z1, max(1f, 0.5f * unit))
-            drawAxes(view, domain, z0, z1, xTicks, yTicks, zTicks, unit)
+            if (style.annotations) drawAxes(view, domain, z0, z1, xTicks, yTicks, zTicks, unit)
         }
 
         /** The padded low corner of the bounding box, with a little room for flat sheets. */

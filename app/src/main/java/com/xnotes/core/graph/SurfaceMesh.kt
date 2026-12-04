@@ -41,10 +41,11 @@ class SurfaceMesh(
         const val DOMAIN = 5f
 
         /**
-         * Cells per side. 40 × 40 quads is fine enough that a Z-buffered surface reads as a smooth
-         * sheet rather than a faceted one, and still cheap enough to rasterise on a gesture.
+         * Cells per side. 30 × 30 quads still reads as a smooth sheet under Z-buffering while
+         * costing roughly half the triangles of the old 40 × 40 grid, which is the difference
+         * between a dropped frame and a smooth drag on a low-end phone.
          */
-        const val STEPS = 40
+        const val STEPS = 30
 
         /** How tall the tallest point of the normalised surface may stand, in world units. */
         private const val HEIGHT_TARGET = DOMAIN

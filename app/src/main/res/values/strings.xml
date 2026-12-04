@@ -1371,4 +1371,7 @@
     <string name="graphing_needs_3d">This equation uses y, so it needs the 3D view.</string>
     <string name="graph_reset_view">Reset view</string>
     <string name="graph_wireframe">Wireframe</string>
+    <string name="graph_quality_balanced">Balanced</string>
+    <string name="graph_quality_performance">Performance</string>
+    <string name="graph_quality_quality">Quality</string>
 </resources>
