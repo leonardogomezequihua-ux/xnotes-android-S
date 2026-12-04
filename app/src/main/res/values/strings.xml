@@ -1254,6 +1254,11 @@
     <string name="ai_insert_note">Insert into note</string>
     <string name="ai_copy_latex">Copy LaTeX</string>
     <string name="ai_graph">Graph</string>
+    <string name="ai_color_black">Black</string>
+    <string name="ai_color_blue">Blue</string>
+    <string name="ai_color_red">Red</string>
+    <string name="ai_color_green">Green</string>
+    <string name="ai_color_purple">Purple</string>
     <string name="ai_formula_inserted">Formula inserted</string>
     <string name="ai_solve_ink_message">Solve the working in the selected strokes.</string>
     <string name="ai_latex_empty">The AI returned no LaTeX.</string>
@@ -1334,6 +1339,15 @@
     <string name="study_calendar_saved">Session saved to the calendar</string>
     <string name="study_calendar_failed">Could not save the session</string>
     <string name="study_calendar_denied">Calendar permission is needed to save the session</string>
+    <string name="study_notification_channel">Study timer</string>
+    <string name="study_notification_channel_description">Alerts when a focus session, a break or a free session ends.</string>
+    <string name="study_notification_focus_title">Time’s up!</string>
+    <string name="study_notification_focus_text">Study session complete. Take a break.</string>
+    <string name="study_notification_break_title">Break’s over</string>
+    <string name="study_notification_break_text">Ready for the next focus session?</string>
+    <string name="study_notification_free_title">Study session complete</string>
+    <string name="study_notification_free_text">Your free study session has ended.</string>
+    <string name="study_notification_free_text_minutes">You studied %1$d min. Nice work.</string>
 
     <!-- Graphing -->
     <string name="graphing">Graphing</string>

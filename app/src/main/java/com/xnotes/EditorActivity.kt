@@ -114,6 +114,11 @@ import kotlinx.coroutines.launch
 /** How long the maths waits for the font bytes it measures with before going without. */
 private const val MATH_FONT_WAIT_MS = 1500L
 
+/** How often a running Study Flow timer recomputes its clock; it reads the wall clock, so this is
+ *  only a redraw rate. It lives here, above every screen, so a finished session still notifies
+ *  with the timer sheet closed or a note open. */
+private const val STUDY_TICK_MS = 250L
+
 /** Whether the display has a camera cutout (notch/hole-punch). False below API 29, which has no
  *  cutout API; such devices fall back to fullscreen by default. Also false for a context with no
  *  display of its own, which cannot answer the question. */
@@ -195,6 +200,14 @@ class EditorActivity : ComponentActivity() {
                 com.xnotes.platform.PdfExports.resume() // PDFs the last run left with pages behind, or half copied
                 ready = true
                 ed.prewarmBackstage() // warm recents/explorer caches so the first backstage open is instant
+            }
+            // The study clock is app-wide: the screen that started it may be gone by the time it
+            // ends, and the store still has to reach zero and post the notification.
+            LaunchedEffect(ed.study.running) {
+                while (ed.study.running) {
+                    ed.study.tick()
+                    delay(STUDY_TICK_MS)
+                }
             }
             XnotesTheme(ed.palette, ed.cornerStyle) {
                 CompositionLocalProvider(com.xnotes.ui.LocalToolbarLook provides ed.toolbarLook) {

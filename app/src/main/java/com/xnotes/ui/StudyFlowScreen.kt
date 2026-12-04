@@ -2,6 +2,7 @@ package com.xnotes.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.xnotes.R
 import com.xnotes.platform.addStudySessionToCalendar
 import com.xnotes.platform.StudyFlowStore
@@ -70,12 +71,8 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-/** How often a running timer recomputes its clock; the store reads the wall clock, so this is only a redraw rate. */
-private const val TICK_MS = 250L
 
 /**
  * Study Flow: a pomodoro-or-free timer over the task list, as a page beside Home in the backstage.
@@ -92,7 +89,6 @@ internal fun StudyFlowScreen(
     val palette = LocalPalette.current
     val cards = panelColors()
     var draft by remember { mutableStateOf("") }
-    TimerTicker(study)
     val pending = study.tasks.count { !it.isCompleted }
 
     Column(Modifier.fillMaxSize()) {
@@ -193,7 +189,6 @@ internal fun StudyFlowScreen(
 @Composable
 internal fun StudyTimerDialog(study: StudyFlowStore, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
-    TimerTicker(study)
     val pending = study.tasks.count { !it.isCompleted }
     SheetDialog(title = stringResource(R.string.study_timer), onDismiss = onDismiss) {
         PanelCard(padding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)) {
@@ -213,22 +208,28 @@ internal fun StudyTimerDialog(study: StudyFlowStore, onDismiss: () -> Unit) {
 private fun StudySummary(study: StudyFlowStore, pending: Int): String =
     pluralStringResource(R.plurals.study_flow_subtitle, pending, pending, study.todayMinutes())
 
-/** A redraw loop while the timer runs; idle it costs nothing, since no tick is scheduled. */
-@Composable
-private fun TimerTicker(study: StudyFlowStore) {
-    LaunchedEffect(study.running) {
-        while (study.running) {
-            study.tick()
-            delay(TICK_MS)
-        }
-    }
-}
-
 /** The clock, the mode picker and the transport, shared by the page and the sheet. */
 @Composable
 private fun StudyTimerBlock(study: StudyFlowStore, compact: Boolean = false) {
     val palette = LocalPalette.current
+    val context = LocalContext.current
     val free = study.mode == StudyFlowStore.Mode.FREE
+    // Ask once per screen for the notification permission Android 13+ requires. A denial must not
+    // keep the timer from starting: it still runs, it just cannot tell the user when it ends.
+    var askedForNotifications by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun startTimer() {
+        study.start()
+        if (Build.VERSION.SDK_INT >= 33 && !askedForNotifications &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val label = when {
         free -> stringResource(R.string.study_mode_free)
         study.phase == StudyFlowStore.Phase.BREAK -> stringResource(R.string.study_break)
@@ -276,7 +277,7 @@ private fun StudyTimerBlock(study: StudyFlowStore, compact: Boolean = false) {
                 size = control,
             ) {
                 when {
-                    !study.running -> study.start()
+                    !study.running -> startTimer()
                     free -> study.stopFree()
                     else -> study.pause()
                 }

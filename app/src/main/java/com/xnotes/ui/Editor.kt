@@ -524,7 +524,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Chapters, tags and wiki links, kept in `config/knowledge_graph.json` beside the notes. */
     val knowledge = com.xnotes.platform.KnowledgeGraphStore(com.xnotes.platform.JsonStore.knowledge(appContext))
     /** Tasks, session history and the running study timer, kept in `config/study_flow.json`. */
-    val study = com.xnotes.platform.StudyFlowStore(com.xnotes.platform.JsonStore.studyFlow(appContext))
+    val study = com.xnotes.platform.StudyFlowStore(com.xnotes.platform.JsonStore.studyFlow(appContext), appContext)
     /** The last plotted equation and its window, kept in `config/graphing.json`. */
     val graphing = com.xnotes.platform.GraphingStore(com.xnotes.platform.JsonStore.graphing(appContext))
     /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a

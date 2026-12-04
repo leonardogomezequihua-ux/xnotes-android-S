@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +54,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -63,6 +68,7 @@ import com.xnotes.ai.AiInkRequest
 import com.xnotes.ai.AiMessage
 import com.xnotes.ai.AiResult
 import com.xnotes.ai.AiService
+import com.xnotes.core.model.Rgba
 import com.xnotes.latex.LatexEngine
 import com.xnotes.latex.cleanLatexReply
 import com.xnotes.ui.icons.XnotesIcons
@@ -106,6 +112,9 @@ internal fun AiTutorPanel(
     var inkBusy by remember { mutableStateOf(false) }
     var inkCode by remember { mutableStateOf<String?>(null) }
     var inkFormula by remember { mutableStateOf<Bitmap?>(null) }
+    // The colour the preview and the inserted image are inked in. It outlives one selection, so a
+    // second formula keeps the colour the user just chose.
+    var inkColor by remember { mutableStateOf(LatexEngine.INK) }
     var inkError by remember { mutableStateOf<String?>(null) }
     var latexCopied by remember { mutableStateOf(false) }
     // The request all of that belongs to. A second selection clears it, so an old preview or error
@@ -191,16 +200,6 @@ internal fun AiTutorPanel(
                         inkError = context.getString(R.string.ai_latex_empty)
                     } else {
                         inkCode = code
-                        val painted = withContext(Dispatchers.IO) {
-                            LatexEngine.render(
-                                code,
-                                sizePt = 20.0,
-                                color = LatexEngine.INK,
-                                display = looksDisplay(code),
-                            )
-                        }
-                        if (painted == null) inkError = context.getString(R.string.ai_latex_render_failed)
-                        else inkFormula = painted
                     }
                 }
             }
@@ -208,6 +207,27 @@ internal fun AiTutorPanel(
         }
         inkBusy = false
         editor.consumeAiInkRequest()
+    }
+
+    // Paint the recognised formula in the chosen colour, and repaint it whenever that changes. The
+    // engine caches by colour, so returning to one already used is immediate.
+    LaunchedEffect(inkCode, inkColor) {
+        val code = inkCode ?: return@LaunchedEffect
+        val painted = withContext(Dispatchers.IO) {
+            LatexEngine.render(
+                code,
+                sizePt = 20.0,
+                color = inkColor,
+                display = looksDisplay(code),
+            )
+        }
+        if (painted == null) {
+            inkFormula = null
+            inkError = context.getString(R.string.ai_latex_render_failed)
+        } else {
+            inkFormula = painted
+            inkError = null
+        }
     }
 
     LaunchedEffect(messages.size, sending) {
@@ -286,6 +306,8 @@ internal fun AiTutorPanel(
                         code = inkCode,
                         formula = inkFormula,
                         error = inkError,
+                        color = inkColor,
+                        onColorChange = { inkColor = it },
                         latexCopied = latexCopied,
                         onInsert = { insertFormula() },
                         onCopy = { code -> copyLatex(code) },
@@ -382,6 +404,8 @@ private fun InkPreview(
     code: String?,
     formula: Bitmap?,
     error: String?,
+    color: Rgba,
+    onColorChange: (Rgba) -> Unit,
     latexCopied: Boolean,
     onInsert: () -> Unit,
     onCopy: (String) -> Unit,
@@ -419,6 +443,33 @@ private fun InkPreview(
         }
         val latex = code
         if (latex != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.caption_colour),
+                    color = palette.textDim.toComposeColor(),
+                    fontSize = 11.sp,
+                )
+                FORMULA_COLORS.forEach { (value, labelRes) ->
+                    val selected = value == color
+                    val label = stringResource(labelRes)
+                    Box(
+                        Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(value.toComposeColor())
+                            .border(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) palette.accent.toComposeColor() else palette.border.toComposeColor(),
+                                shape = CircleShape,
+                            )
+                            .selectable(selected = selected, role = Role.RadioButton) { onColorChange(value) }
+                            .semantics { contentDescription = label },
+                    )
+                }
+            }
             if (formula != null) {
                 // White paper under the transparent formula, as it will sit on the note.
                 Box(
@@ -503,6 +554,15 @@ private fun AiBubble(
         }
     }
 }
+
+/** The formula colours offered under the preview; the selected one inks both preview and insertion. */
+private val FORMULA_COLORS = listOf(
+    LatexEngine.INK to R.string.ai_color_black,
+    Rgba(37, 99, 235) to R.string.ai_color_blue,
+    Rgba(220, 38, 38) to R.string.ai_color_red,
+    Rgba(22, 163, 74) to R.string.ai_color_green,
+    Rgba(126, 34, 206) to R.string.ai_color_purple,
+)
 
 /** A lone short expression reads better inline; a derivation or a tall construct gets display form. */
 private fun looksDisplay(code: String): Boolean =

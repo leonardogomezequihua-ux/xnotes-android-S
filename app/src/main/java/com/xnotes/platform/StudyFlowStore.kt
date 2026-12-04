@@ -1,5 +1,6 @@
 package com.xnotes.platform
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -46,7 +47,10 @@ data class TimerConfig(
  * [SystemClock.elapsedRealtime]; a tick is only a redraw, so the clock cannot drift with the frame
  * rate and pausing/backgrounding the app does not lose seconds.
  */
-class StudyFlowStore(private val store: JsonStore) {
+class StudyFlowStore(
+    private val store: JsonStore,
+    private val context: Context? = null,
+) {
 
     enum class Mode(val wire: String) { POMODORO("pomodoro"), FREE("free") }
 
@@ -131,6 +135,7 @@ class StudyFlowStore(private val store: JsonStore) {
         val minutes = (elapsedMs / 60_000L).toInt()
         elapsedMs = 0L
         if (minutes > 0) finishSession(minutes, Mode.FREE.wire)
+        StudyNotifications.finished(context, StudyNotifications.Finished.FREE, minutes)
     }
 
     fun selectMode(next: Mode) {
@@ -170,8 +175,10 @@ class StudyFlowStore(private val store: JsonStore) {
         if (phase == Phase.FOCUS) {
             finishSession(config.focusMinutes, Mode.POMODORO.wire)
             phase = Phase.BREAK
+            StudyNotifications.finished(context, StudyNotifications.Finished.FOCUS)
         } else {
             phase = Phase.FOCUS
+            StudyNotifications.finished(context, StudyNotifications.Finished.BREAK)
         }
         remainingMs = phaseLengthMs()
     }
