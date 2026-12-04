@@ -49,6 +49,20 @@ private const val ORBIT_DEGREES_PER_PIXEL = 0.3f
 private const val QUALITY_DELAY_MS = 110L
 
 /**
+ * Resolution of a frame drawn while the camera is moving, relative to the canvas. The bitmap is
+ * stretched back to full size, so the drag stays fluid; the sharp frame replaces it once the
+ * camera rests. The wireframe is left to that sharp frame: on a low-end CPU its thousands of
+ * short segments cost more than the surface itself.
+ */
+private const val DRAFT_SCALE = 0.6f
+
+/**
+ * A draft slower than this means the device cannot afford the 2× settled frame; it gets a 1×
+ * frame instead, which is still sharper than the stretched draft.
+ */
+private const val SLOW_DRAFT_NANOS = 24_000_000L
+
+/**
  * The 3D plot: the surface of `z = f(x, y)`, drawn by the software rasteriser and shown as one
  * bitmap.
  *
@@ -82,6 +96,7 @@ internal fun GraphCanvas3D(
             density = density,
         )
     }
+    val draftStyle = remember(style) { style.copy(wireframe = false) }
 
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -102,20 +117,24 @@ internal fun GraphCanvas3D(
         snapshotFlow { currentCamera() }
             .conflate()
             .collectLatest { cam ->
+                val started = System.nanoTime()
                 frame = withContext(Dispatchers.Default) {
                     val context = currentCoroutineContext()
                     SurfaceRasterizer.render(
-                        solid, cam, size.width, size.height, style,
+                        solid, cam, size.width, size.height, draftStyle,
                         supersample = 1,
+                        renderScale = DRAFT_SCALE,
                         isCancelled = { !context.isActive },
                     ).toImageBitmap()
                 }
+                val draftNanos = System.nanoTime() - started
                 delay(QUALITY_DELAY_MS)
+                val samples = if (draftNanos > SLOW_DRAFT_NANOS) 1 else 2
                 frame = withContext(Dispatchers.Default) {
                     val context = currentCoroutineContext()
                     SurfaceRasterizer.render(
                         solid, cam, size.width, size.height, style,
-                        supersample = 2,
+                        supersample = samples,
                         isCancelled = { !context.isActive },
                     ).toImageBitmap()
                 }

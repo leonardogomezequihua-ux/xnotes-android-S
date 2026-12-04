@@ -109,8 +109,11 @@ object SurfaceRasterizer {
     private val viridis = IntArray(LUT_SIZE) { rampColor(SurfacePalette.VIRIDIS, it / (LUT_SIZE - 1f)) }
 
     /**
-     * Draws [mesh] through [camera] into a [width]×[height] frame. [supersample] is the number of
-     * samples per axis (1 or 2); the finished image is always [width]×[height].
+     * Draws [mesh] through [camera] into a [width]×[height] logical canvas.
+     *
+     * [supersample] is the number of samples per axis (1 or 2). [renderScale] renders the same
+     * framing into a smaller buffer, which a caller can stretch over the canvas while a gesture is
+     * moving; the finished image is [width]·[renderScale] by [height]·[renderScale] pixels.
      */
     fun render(
         mesh: SurfaceMesh,
@@ -119,15 +122,29 @@ object SurfaceRasterizer {
         height: Int,
         style: SurfaceStyle,
         supersample: Int = 2,
+        renderScale: Float = 1f,
         /** Polled between primitives so a gesture that moved on abandons its stale frame. */
         isCancelled: () -> Boolean = { false },
     ): RasterImage {
         if (width <= 0 || height <= 0) return RasterImage(0, 0, IntArray(0))
+        val scale = renderScale.coerceIn(0.25f, 1f)
+        val targetWidth = (width * scale).roundToInt().coerceAtLeast(1)
+        val targetHeight = (height * scale).roundToInt().coerceAtLeast(1)
         var samples = supersample.coerceIn(1, 2)
-        while (samples > 1 && width.toLong() * height * samples * samples > MAX_PIXELS) samples--
-        val frame = Frame(width * samples, height * samples, samples, style, isCancelled)
+        while (samples > 1 && targetWidth.toLong() * targetHeight * samples * samples > MAX_PIXELS) samples--
+        val frame = Frame(
+            width = targetWidth * samples,
+            height = targetHeight * samples,
+            scale = samples * scale,
+            style = style,
+            cancelled = isCancelled,
+        )
         frame.paint(mesh, camera, width, height)
-        return if (samples == 1) RasterImage(frame.width, frame.height, frame.color) else frame.downsample(width, height, samples)
+        return if (samples == 1) {
+            RasterImage(frame.width, frame.height, frame.color)
+        } else {
+            frame.downsample(targetWidth, targetHeight, samples)
+        }
     }
 
     private fun ramp(palette: SurfacePalette, value: Float): Int {
@@ -201,7 +218,7 @@ object SurfaceRasterizer {
     private class Frame(
         val width: Int,
         val height: Int,
-        val scale: Int,
+        val scale: Float,
         val style: SurfaceStyle,
         val cancelled: () -> Boolean,
     ) {
@@ -462,7 +479,13 @@ object SurfaceRasterizer {
             }
         }
 
-        /** The mesh lines, each hiding behind the sheet where the sheet is in front of it. */
+        /**
+         * The mesh lines, each hiding behind the sheet where the sheet is in front of it.
+         *
+         * Each quad owns its top and left edges; the last row and column add the two closing
+         * edges. That draws every shared edge once instead of once per neighbouring quad, which
+         * halves the wireframe's work on a phone.
+         */
         private fun drawMeshLines(
             mesh: SurfaceMesh,
             screenX: FloatArray,
@@ -470,6 +493,8 @@ object SurfaceRasterizer {
             sceneZ: FloatArray,
             widthPx: Float,
         ) {
+            val columns = sqrt(mesh.vertexCount.toFloat()).roundToInt()
+            val rows = columns - 1
             val quads = mesh.quads
             var quad = 0
             while (quad < quads.size) {
@@ -478,9 +503,13 @@ object SurfaceRasterizer {
                 val c = quads[quad + 2]
                 val d = quads[quad + 3]
                 line(screenX[a], screenY[a], sceneZ[a], screenX[b], screenY[b], sceneZ[b], style.wire, widthPx, WIRE_BIAS, true)
-                line(screenX[b], screenY[b], sceneZ[b], screenX[c], screenY[c], sceneZ[c], style.wire, widthPx, WIRE_BIAS, true)
-                line(screenX[c], screenY[c], sceneZ[c], screenX[d], screenY[d], sceneZ[d], style.wire, widthPx, WIRE_BIAS, true)
-                line(screenX[d], screenY[d], sceneZ[d], screenX[a], screenY[a], sceneZ[a], style.wire, widthPx, WIRE_BIAS, true)
+                line(screenX[a], screenY[a], sceneZ[a], screenX[d], screenY[d], sceneZ[d], style.wire, widthPx, WIRE_BIAS, true)
+                if (a / columns == rows - 1) {
+                    line(screenX[d], screenY[d], sceneZ[d], screenX[c], screenY[c], sceneZ[c], style.wire, widthPx, WIRE_BIAS, true)
+                }
+                if (a % columns == rows - 1) {
+                    line(screenX[b], screenY[b], sceneZ[b], screenX[c], screenY[c], sceneZ[c], style.wire, widthPx, WIRE_BIAS, true)
+                }
                 quad += 4
             }
         }
@@ -718,6 +747,12 @@ object SurfaceRasterizer {
         /**
          * A thick, antialiased line in screen space, carrying each endpoint's depth. [strict]
          * keeps the wireframe from drawing the same line twice: the first pass owns the pixel.
+         *
+         * The scan follows the segment's major axis and touches only the few pixels within its
+         * half-width, rather than every pixel of the segment's bounding box: a diagonal line's
+         * box is mostly empty, and on a low-end CPU that empty area cost more than the surface.
+         * Away from the endpoints the distance to the line is the perpendicular one (a single
+         * multiply, no square root); only the handful of cap columns pay for the Euclidean form.
          */
         private fun line(
             ax: Float,
@@ -736,39 +771,90 @@ object SurfaceRasterizer {
             val dy = by - ay
             val lengthSquared = dx * dx + dy * dy
             if (lengthSquared < 1e-4f) return
+            val length = sqrt(lengthSquared)
+            val inverseLength = 1f / length
+            val ux = dx * inverseLength
+            val uy = dy * inverseLength
             val half = lineWidth * 0.5f + 0.5f
-            val minX = max(0, floor(min(ax, bx) - half).toInt())
-            val maxX = min(width - 1, ceil(max(ax, bx) + half).toInt())
-            val minY = max(0, floor(min(ay, by) - half).toInt())
-            val maxY = min(height - 1, ceil(max(ay, by) + half).toInt())
-            if (minX > maxX || minY > maxY) return
+            val reach = half + 0.5f
             val sourceAlpha = ((argb ushr 24) and 0xFF) / 255f
             if (sourceAlpha <= 0f) return
-            val inverse = 1f / lengthSquared
+            val zDelta = bz - az
 
-            var py = minY
-            while (py <= maxY) {
-                val cy = py + 0.5f
-                val base = py * width
-                var px = minX
-                while (px <= maxX) {
+            if (abs(dx) >= abs(dy)) {
+                val firstPx = max(0, floor(min(ax, bx) - reach).toInt())
+                val lastPx = min(width - 1, ceil(max(ax, bx) + reach).toInt())
+                var px = firstPx
+                while (px <= lastPx) {
                     val cx = px + 0.5f
-                    val t = (((cx - ax) * dx + (cy - ay) * dy) * inverse).coerceIn(0f, 1f)
-                    val qx = cx - (ax + dx * t)
-                    val qy = cy - (ay + dy * t)
-                    val distance = sqrt(qx * qx + qy * qy)
-                    val coverage = (half - distance).coerceIn(0f, 1f)
-                    if (coverage > 0f) {
-                        val z = az + (bz - az) * t - bias
-                        val index = base + px
-                        if ((!strict || z < depth[index]) && z <= depth[index]) {
-                            depth[index] = z
-                            color[index] = blend(color[index], argb, sourceAlpha * coverage)
+                    // The same projection as the segment equation, but along one axis only.
+                    val along = (cx - ax) * dx / lengthSquared
+                    val t2 = along.coerceIn(0f, 1f)
+                    val qy = ay + dy * t2
+                    val firstRow = max(0, floor(qy - reach).toInt())
+                    val lastRow = min(height - 1, ceil(qy + reach).toInt())
+                    val base = firstRow * width
+                    val z = az + zDelta * t2 - bias
+                    var index = base + px
+                    var py = firstRow
+                    while (py <= lastRow) {
+                        val cy = py + 0.5f
+                        // On the body the perpendicular distance is exact; at a clamped end the
+                        // nearest point is the endpoint itself.
+                        val distance = if (t2 > 0f && t2 < 1f) {
+                            abs((cx - ax) * uy - (cy - ay) * ux)
+                        } else {
+                            val qx = cx - (ax + dx * t2)
+                            val ry = cy - qy
+                            sqrt(qx * qx + ry * ry)
                         }
+                        val coverage = (half - distance).coerceIn(0f, 1f)
+                        if (coverage > 0f) {
+                            if ((!strict || z < depth[index]) && z <= depth[index]) {
+                                depth[index] = z
+                                color[index] = blend(color[index], argb, sourceAlpha * coverage)
+                            }
+                        }
+                        py++
+                        index += width
                     }
                     px++
                 }
-                py++
+            } else {
+                val firstPy = max(0, floor(min(ay, by) - reach).toInt())
+                val lastPy = min(height - 1, ceil(max(ay, by) + reach).toInt())
+                var py = firstPy
+                while (py <= lastPy) {
+                    val cy = py + 0.5f
+                    val along = (cy - ay) * dy / lengthSquared
+                    val t = along.coerceIn(0f, 1f)
+                    val qx = ax + dx * t
+                    val firstCol = max(0, floor(qx - reach).toInt())
+                    val lastCol = min(width - 1, ceil(qx + reach).toInt())
+                    val base = py * width
+                    val z = az + zDelta * t - bias
+                    var px = firstCol
+                    while (px <= lastCol) {
+                        val cx = px + 0.5f
+                        val distance = if (t > 0f && t < 1f) {
+                            abs((cx - ax) * uy - (cy - ay) * ux)
+                        } else {
+                            val rx = cx - qx
+                            val qy = cy - (ay + dy * t)
+                            sqrt(rx * rx + qy * qy)
+                        }
+                        val coverage = (half - distance).coerceIn(0f, 1f)
+                        if (coverage > 0f) {
+                            val index = base + px
+                            if ((!strict || z < depth[index]) && z <= depth[index]) {
+                                depth[index] = z
+                                color[index] = blend(color[index], argb, sourceAlpha * coverage)
+                            }
+                        }
+                        px++
+                    }
+                    py++
+                }
             }
         }
 
