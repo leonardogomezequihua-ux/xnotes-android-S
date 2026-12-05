@@ -168,6 +168,9 @@ class EditorActivity : ComponentActivity() {
         com.xnotes.platform.TemplateLibrary.init(this)
         com.xnotes.ui.AudioPlayback.init(this)
         com.xnotes.ui.AudioRecording.init(this)
+        // Re-arm the daily deck reminder; Android drops repeating alarms across a reboot, and the
+        // receiver in FlashcardReminder arms it again from there.
+        com.xnotes.platform.FlashcardReminder.schedule(this)
         setTheme(com.xnotes.R.style.Theme_Xnotes) // leave the launch theme behind
         applyFullscreen(!deviceHasDisplayCutout(this)) // provisional; reconciled once the editor loads prefs
         // The intent that started the task comes back whenever Android rebuilds it, from a saved state
@@ -1701,6 +1704,8 @@ private fun EditorPane(
     val focusRequester = remember { FocusRequester() }
     val focused = app.active === editor
     val chrome = remember(editor) { com.xnotes.ui.ReadingChrome() }
+    // The selection that asked for a flashcard, until the dialog names the question.
+    var flashcardSeed by remember(editor) { mutableStateOf<com.xnotes.platform.FlashcardSeed?>(null) }
     SideEffect { editor.openInPane = { uri -> actions.onOpenFile(editor, uri) } }
     // This pane owns the keyboard while it is the focused one; (re)grab it as that changes.
     LaunchedEffect(focused, editor.noteOpen) {
@@ -1772,6 +1777,9 @@ private fun EditorPane(
                             onShareAudio = { actions.onShareAudio(editor, it) },
                             onShareImage = actions.onShareImage,
                             onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
+                            onCreateFlashcard = { seed ->
+                                flashcardSeed = seed.copy(noteTitle = canvas.document.displayName ?: canvas.document.title)
+                            },
                         )
                         com.xnotes.ui.CropOverlay(canvas)
                         com.xnotes.ui.TextStyleBar(canvas)
@@ -1840,6 +1848,11 @@ private fun EditorPane(
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
                                 onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
+                                onCreateFlashcard = { seed ->
+                                    flashcardSeed = seed.copy(
+                                        noteTitle = editor.state.document.displayName ?: editor.state.document.title,
+                                    )
+                                },
                             )
                             com.xnotes.ui.CropOverlay(editor)
                             com.xnotes.ui.ScreenshotMenu(editor, onShare = actions.onShareImage)
@@ -1861,6 +1874,9 @@ private fun EditorPane(
             }
         }
         com.xnotes.ui.ColorDropOverlay(if (editor.canvasOpen) editor.infinite else editor)
+        flashcardSeed?.let { seed ->
+            com.xnotes.ui.FlashcardCreateDialog(editor.flashcards, seed) { flashcardSeed = null }
+        }
     }
 }
 

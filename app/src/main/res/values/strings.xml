@@ -1349,6 +1349,47 @@
     <string name="study_notification_free_text">Your free study session has ended.</string>
     <string name="study_notification_free_text_minutes">You studied %1$d min. Nice work.</string>
 
+    <!-- Flashcards and note versions -->
+    <string name="flashcards">Flashcards</string>
+    <string name="flashcard_new">New flashcard</string>
+    <string name="flashcard_create">Create flashcard</string>
+    <string name="flashcard_save">Save</string>
+    <string name="flashcard_question">Question</string>
+    <string name="flashcard_question_hint">What should the card ask?</string>
+    <string name="flashcard_answer">Answer</string>
+    <string name="flashcard_answer_hint">Type the answer, or keep the selected text</string>
+    <string name="flashcard_ink_answer">The selected ink is kept as this card’s answer.</string>
+    <string name="flashcard_from_note">From %1$s</string>
+    <string name="flashcard_review">Review flashcards</string>
+    <string name="flashcard_show_answer">Show answer</string>
+    <string name="flashcard_tap_reveal">Tap the card to reveal the answer</string>
+    <string name="flashcard_again">Again</string>
+    <string name="flashcard_hard">Hard</string>
+    <string name="flashcard_good">Good</string>
+    <string name="flashcard_easy">Easy</string>
+    <string name="flashcard_review_none">No cards are due today.</string>
+    <string name="flashcard_review_done">Deck finished. Nothing else is due today.</string>
+    <string name="flashcard_due_count">%1$d due</string>
+    <string name="flashcard_counts">%1$s · %2$d in the deck</string>
+    <string name="flashcard_reminder_title">Flashcards are due</string>
+    <plurals name="flashcard_reminder_text">
+        <item quantity="one">%1$d card is ready for review.</item>
+        <item quantity="other">%1$d cards are ready for review.</item>
+    </plurals>
+    <string name="version_history">Version history</string>
+    <string name="version_history_subtitle">Restore an earlier save</string>
+    <string name="version_history_hint">A copy is kept every few minutes while a note is saved; the last ten are kept.</string>
+    <string name="version_history_empty">No versions yet. One appears a few minutes after the first save.</string>
+    <string name="version_history_not_saved">This note is not saved in a folder, so it has no versions.</string>
+    <string name="version_history_size">Size: %1$s</string>
+    <string name="version_restore">Restore</string>
+    <string name="version_restore_title">Restore this version?</string>
+    <string name="version_restore_text">The note will be replaced with the copy from %1$s. Your current edits are saved first as a version of their own.</string>
+    <string name="version_restored">Version restored</string>
+    <string name="version_restore_failed">Could not restore that version</string>
+    <string name="version_restoring">Restoring…</string>
+    <string name="version_restoring_detail">Writing the saved copy back</string>
+
     <!-- Graphing -->
     <string name="graphing">Graphing</string>
     <string name="graphing_subtitle">Plot curves and surfaces</string>

@@ -598,7 +598,7 @@ private fun BackstageMain(
                 BackstageView.HOME -> HomePane(editor, calls, createMode, onCreateMode, sidebarOpen, onShowSidebar, link)
                 BackstageView.BOOKS -> BooksScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.GRAPH -> com.xnotes.graph.KnowledgeGraphScreen(editor, calls.openFile, onBackToHome, sidebarOpen, onShowSidebar)
-                BackstageView.STUDY -> StudyFlowScreen(editor.study, onBackToHome, sidebarOpen, onShowSidebar)
+                BackstageView.STUDY -> StudyFlowScreen(editor.study, editor.flashcards, onBackToHome, sidebarOpen, onShowSidebar)
                 BackstageView.GRAPHING -> com.xnotes.ui.graph.GraphingScreen(editor.graphing, onBackToHome, sidebarOpen, onShowSidebar, onInsertGraph)
                 BackstageView.PREFERENCES -> PreferencesPane(editor, compact, sidebarOpen, onShowSidebar, onBackToHome, onImportCodeTheme, onImportFont, onBackup)
                 BackstageView.TRASH -> TrashPane(editor, sidebarOpen, onShowSidebar, onOpenPreferences)

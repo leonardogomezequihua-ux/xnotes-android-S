@@ -525,6 +525,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val knowledge = com.xnotes.platform.KnowledgeGraphStore(com.xnotes.platform.JsonStore.knowledge(appContext))
     /** Tasks, session history and the running study timer, kept in `config/study_flow.json`. */
     val study = com.xnotes.platform.StudyFlowStore(com.xnotes.platform.JsonStore.studyFlow(appContext), appContext)
+    /** The flashcard deck and its SM-2 schedule, kept in `config/flashcards.json`. */
+    val flashcards = com.xnotes.platform.FlashcardStore(com.xnotes.platform.JsonStore.flashcards(appContext), appContext)
+    /** The last ten versions of each note, under `filesDir/history`. */
+    private val versionHistory = com.xnotes.platform.VersionHistory(java.io.File(appContext.filesDir, "history"))
+    /** Bumped when a snapshot lands, so the note panel's history page reads the list again. */
+    var versionHistoryVersion by mutableStateOf(0)
+        private set
     /** The last plotted equation and its window, kept in `config/graphing.json`. */
     val graphing = com.xnotes.platform.GraphingStore(com.xnotes.platform.JsonStore.graphing(appContext))
     /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a
@@ -2146,6 +2153,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
         return bounds?.let { renderRegionBitmap(it, HashSet(picked)) }
     }
+
+    /** A lone selected text box's words, the answer a flashcard made from it starts with. */
+    override fun selectionTextForFlashcard(): String? =
+        (controller.selectedItems().singleOrNull() as? TextItem)?.text?.takeIf { it.isNotBlank() }
 
     /**
      * The selected items alone on white, desaturated and trimmed, for the AI to read as LaTeX.
@@ -6077,6 +6088,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 return SaveResult(fork.uri, fork)
             }
             if (!writeNoteSafely(target, doc)) return null
+            if (!isPdfFile(target)) rememberVersion(target, title)
             return SaveResult(target, null)
         }
         // A PDF's export commits under the file's lock, so the check for a change and the write share it:
@@ -6166,6 +6178,70 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 tmp.delete()
             }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Keep a snapshot of the note at [uri] for its version history, at most one every few minutes
+     * (see [com.xnotes.platform.VersionHistory.MIN_INTERVAL_MS]). Called from inside the save lock,
+     * on IO: it reads the file the save just wrote, so it covers the full rewrite and the in-place
+     * splice alike, and the copy is deduplicated by hash. Best effort — a snapshot never fails a save.
+     */
+    private fun rememberVersion(uri: String, title: String) {
+        val key = com.xnotes.platform.VersionHistory.keyFor(uri)
+        if (!versionHistory.shouldRecord(key)) return
+        val saved = runCatching {
+            appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
+                versionHistory.record(key, title, input)
+            }
+        }.getOrNull()
+        if (saved == null) return
+        autosaveScope.launch { versionHistoryVersion++ } // the panel's list is Compose state
+    }
+
+    /** The saved versions of the open note, newest first; empty when it is not a folder note. */
+    fun versionSnapshots(): List<com.xnotes.platform.VersionHistory.Snapshot> {
+        val uri = autosaveUri ?: return emptyList()
+        return versionHistory.snapshots(com.xnotes.platform.VersionHistory.keyFor(uri))
+    }
+
+    /**
+     * Put [snapshot] back into the open note's file and reopen it. The snapshot is staged to a
+     * private temp before anything else, because flushing the current edits first can add a version
+     * and prune the very one being restored. Suspending: the caller keeps its dialog up meanwhile.
+     */
+    suspend fun restoreVersion(snapshot: com.xnotes.platform.VersionHistory.Snapshot): Boolean {
+        val uri = autosaveUri ?: return false
+        val staged = withContext(Dispatchers.IO) {
+            runCatching {
+                val temp = java.io.File.createTempFile("restore", ".xnote", saveTmpDir)
+                java.io.FileInputStream(snapshot.file).use { input ->
+                    java.io.FileOutputStream(temp).use { output -> input.copyTo(output, copyBuffer) }
+                }
+                temp
+            }.getOrNull()
+        } ?: return false
+        try {
+            // The current state goes out first (and is snapshotted), then the restore is written over
+            // it. Joining the write is what keeps it from landing after the restore.
+            flushAutosave()
+            noteWriteJob?.join()
+            // A failed flush leaves the note dirty; restoring over it would throw those edits away.
+            if (state.document.dirty) return false
+            val wrote = withContext(Dispatchers.IO) {
+                runCatching {
+                    com.xnotes.core.util.copyOver(staged, copyBuffer) {
+                        appContext.contentResolver.openOutputStream(android.net.Uri.parse(uri), "wt")
+                    }
+                }.getOrDefault(false)
+            }
+            if (!wrote) return false
+            rememberStamp(uri)
+            val name = state.document.displayName
+            openAsync(uri, name)
+            return true
+        } finally {
+            staged.delete()
+        }
     }
 
     /** Elapsed milliseconds since a [System.nanoTime] mark, for the debug overlay's save timings. */

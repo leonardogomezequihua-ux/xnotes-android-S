@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The AI assistant (BYOK) calls the provider the user configures, so it needs the network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The daily flashcard reminder re-arms itself after a reboot or an app update. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Study Flow can write a finished session into the calendar; both are asked for when the
          user first chooses to save one. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -205,6 +207,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <!-- The once-a-day due-cards alarm; it also restores itself after a reboot. -->
+        <receiver
+            android:name=".platform.FlashcardReminder$Receiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".platform.PdfExportService"

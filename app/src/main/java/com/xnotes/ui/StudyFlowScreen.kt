@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.xnotes.R
 import com.xnotes.platform.addStudySessionToCalendar
+import com.xnotes.platform.FlashcardStore
 import com.xnotes.platform.StudyFlowStore
 import com.xnotes.platform.StudySession
 import com.xnotes.platform.StudyTask
@@ -82,14 +83,33 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun StudyFlowScreen(
     study: StudyFlowStore,
+    flashcards: FlashcardStore,
     onBackToHome: () -> Unit,
     sidebarOpen: Boolean,
     onShowSidebar: () -> Unit,
 ) {
     val palette = LocalPalette.current
     val cards = panelColors()
+    val context = LocalContext.current
     var draft by remember { mutableStateOf("") }
+    var reviewing by remember { mutableStateOf(false) }
     val pending = study.tasks.count { !it.isCompleted }
+    // The daily reminder needs POST_NOTIFICATIONS on Android 13+. The timer asks when it starts;
+    // a deck user may never start one, so the review asks too, once per screen.
+    var askedForNotifications by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun openReview() {
+        reviewing = true
+        if (Build.VERSION.SDK_INT >= 33 && !askedForNotifications &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askedForNotifications = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         KnowledgeTopBar(
@@ -108,6 +128,8 @@ internal fun StudyFlowScreen(
             }
 
             StudyStats(study)
+
+            StudyFlashcardsCard(flashcards) { openReview() }
 
             Text(
                 stringResource(R.string.study_tasks),
@@ -180,6 +202,7 @@ internal fun StudyFlowScreen(
             }
         }
     }
+    if (reviewing) FlashcardReviewDialog(flashcards) { reviewing = false }
 }
 
 /**

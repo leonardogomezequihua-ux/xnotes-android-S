@@ -30,6 +30,7 @@ internal object StudyNotifications {
 
     private const val CHANNEL = "study_timer"
     private const val NOTIFICATION_ID = 0x5D07
+    private const val REVIEW_NOTIFICATION_ID = 0x5D08
 
     @SuppressLint("MissingPermission") // Checked explicitly below; the lint cannot see the guard.
     fun finished(context: Context?, kind: Finished, minutes: Int = 0) {
@@ -86,6 +87,50 @@ internal object StudyNotifications {
             .apply { if (open != null) setContentIntent(open) }
             .build()
         manager.notify(NOTIFICATION_ID, notification)
+    }
+
+    /**
+     * The daily flashcard reminder: [count] cards are due. Sent on the same Study channel as the
+     * timer's alerts, but with its own id so it never replaces a running session's notification.
+     * Silent when the user has not granted notifications, exactly like the timer's.
+     */
+    @SuppressLint("MissingPermission") // Checked explicitly below; the lint cannot see the guard.
+    fun flashcardsDue(context: Context?, count: Int) {
+        if (context == null || count <= 0) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        ensureChannel(context)
+
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
+            PendingIntent.getActivity(
+                context,
+                1,
+                intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification_study)
+            .setContentTitle(context.getString(R.string.flashcard_reminder_title))
+            .setContentText(context.resources.getQuantityString(R.plurals.flashcard_reminder_text, count, count))
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    context.resources.getQuantityString(R.plurals.flashcard_reminder_text, count, count),
+                ),
+            )
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .apply { if (open != null) setContentIntent(open) }
+            .build()
+        manager.notify(REVIEW_NOTIFICATION_ID, notification)
     }
 
     private fun ensureChannel(context: Context) {

@@ -32,7 +32,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -67,15 +70,23 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.core.model.TemplateMemory
 import com.xnotes.core.model.TemplateSettings
 import com.xnotes.core.template.Template
+import com.xnotes.platform.VersionHistory
 import com.xnotes.settings.Preferences
 import com.xnotes.settings.SwatchRole
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * The note bar's gear and the panel it opens. The front page holds the page, the zoom and the
@@ -83,7 +94,9 @@ import kotlin.math.roundToInt
  * control their popups had.
  */
 
-private enum class NotePage(val depth: Int) { HOME(0), STYLES(1), MARGINS(1), VIEW(1), LIMITS(1), CUSTOMIZE(2), FILTERS(2) }
+private enum class NotePage(val depth: Int) {
+    HOME(0), STYLES(1), MARGINS(1), VIEW(1), HISTORY(1), LIMITS(1), CUSTOMIZE(2), FILTERS(2)
+}
 
 /** The gear and its panel; [onOpenChange] hears it open and shut, as the reading islands must to stay up meanwhile. */
 @Composable
@@ -123,6 +136,7 @@ private fun NotePanel(editor: Editor, fullscreen: Boolean, onToggleFullscreen: (
             NotePage.MARGINS -> MarginsPage(editor, margins) { page = NotePage.HOME }
             NotePage.VIEW -> ViewPage(editor, view, onBack = { page = NotePage.HOME }, onFilters = { page = NotePage.FILTERS })
             NotePage.FILTERS -> FiltersPage(editor, view) { page = NotePage.VIEW }
+            NotePage.HISTORY -> HistoryPage(editor) { page = NotePage.HOME }
             NotePage.LIMITS -> LimitsPage(editor) { page = NotePage.HOME }
         }
     }
@@ -187,8 +201,133 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
             CardDivider(60.dp)
         }
         NavRow(stringResource(R.string.title_view), viewSubtitle(editor), onClick = { go(NotePage.VIEW) }) { ViewPreview(vs.mode) }
+        CardDivider(60.dp)
+        NavRow(
+            stringResource(R.string.version_history),
+            stringResource(R.string.version_history_subtitle),
+            onClick = { go(NotePage.HISTORY) },
+        ) {
+            Icon(XnotesIcons.restore, null, tint = LocalPalette.current.accent.toComposeColor(), modifier = Modifier.size(22.dp))
+        }
     }
 }
+
+/** The note's saved versions, newest first; tapping one offers to put it back. */
+@Composable
+private fun HistoryPage(editor: Editor, onBack: () -> Unit) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val version = editor.versionHistoryVersion
+    val uri = editor.autosaveUri
+    val snapshots by produceState<List<VersionHistory.Snapshot>?>(initialValue = null, version, uri) {
+        value = withContext(Dispatchers.IO) { editor.versionSnapshots() }
+    }
+    var pending by remember { mutableStateOf<VersionHistory.Snapshot?>(null) }
+    var restoring by remember { mutableStateOf(false) }
+    val formatter = remember { DateTimeFormatter.ofPattern("d MMM \u00b7 HH:mm", Locale.getDefault()) }
+
+    PanelHeader(stringResource(R.string.version_history), onBack)
+    Text(
+        stringResource(R.string.version_history_hint),
+        color = palette.textDim.toComposeColor(),
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+    )
+    Spacer(Modifier.height(10.dp))
+
+    val list = snapshots
+    when {
+        list == null -> Unit // the disk read lands in a frame or two
+        list.isEmpty() -> PanelCard {
+            Text(
+                stringResource(if (uri == null) R.string.version_history_not_saved else R.string.version_history_empty),
+                color = palette.textDim.toComposeColor(),
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+            )
+        }
+        else -> PanelCard(padding = PaddingValues(0.dp)) {
+            list.forEachIndexed { index, snapshot ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !restoring) { pending = snapshot }
+                        .padding(start = 16.dp, top = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            versionStamp(snapshot.time, formatter),
+                            color = palette.text.toComposeColor(),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            stringResource(R.string.version_history_size, versionSize(snapshot.bytes)),
+                            color = palette.textDim.toComposeColor(),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.version_restore),
+                        color = palette.accent.toComposeColor(),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                if (index != list.lastIndex) CardDivider()
+            }
+        }
+    }
+
+    pending?.let { snapshot ->
+        SheetDialog(
+            title = stringResource(R.string.version_restore_title),
+            text = stringResource(
+                R.string.version_restore_text,
+                versionStamp(snapshot.time, formatter),
+            ),
+            onDismiss = { if (!restoring) pending = null },
+            foot = {
+                ConfirmButtons(
+                    confirm = stringResource(R.string.version_restore),
+                    onCancel = { if (!restoring) pending = null },
+                    kind = ButtonKind.DESTROY,
+                    enabled = !restoring,
+                    onConfirm = {
+                        pending = null
+                        restoring = true
+                        scope.launch {
+                            val ok = editor.restoreVersion(snapshot)
+                            restoring = false
+                            editor.say(
+                                context.getString(if (ok) R.string.version_restored else R.string.version_restore_failed),
+                            )
+                        }
+                    },
+                )
+            },
+        )
+    }
+    if (restoring) {
+        ProgressDialog(
+            title = stringResource(R.string.version_restoring),
+            detail = stringResource(R.string.version_restoring_detail),
+            onCancel = null,
+        )
+    }
+}
+
+/** A snapshot's local time, in the panel's compact form. */
+private fun versionStamp(time: Long, formatter: DateTimeFormatter): String =
+    Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(formatter)
+
+/** A snapshot's size: kilobytes until it is worth a megabyte figure. */
+private fun versionSize(bytes: Long): String =
+    if (bytes >= 1024 * 1024) String.format(Locale.getDefault(), "%.1f MB", bytes / 1048576.0)
+    else "${(bytes / 1024).coerceAtLeast(1)} KB"
 
 /** What the Full screen tile says under its name: its key where there is a keyboard, else whether it is on. */
 @Composable

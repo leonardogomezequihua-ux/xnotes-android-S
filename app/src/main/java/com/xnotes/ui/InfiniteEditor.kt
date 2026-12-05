@@ -721,6 +721,10 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         return surface.bitmap
     }
 
+    /** A lone selected text box's words, the answer a flashcard made from it starts with. */
+    override fun selectionTextForFlashcard(): String? =
+        (selection.items.singleOrNull() as? TextItem)?.text?.takeIf { it.isNotBlank() }
+
     /**
      * The selected items alone on white, desaturated and trimmed, for the AI to read as LaTeX.
      * The canvas's paper and ruling are left out: handwriting has to arrive as dark ink on a

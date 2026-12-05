@@ -170,6 +170,12 @@ interface SelectionMenuHost : SwatchHost {
      */
     fun selectionInkForAi(): android.graphics.Bitmap? = null
 
+    /** The selection's words when it is one text box, which a flashcard takes as its answer. */
+    fun selectionTextForFlashcard(): String? = null
+
+    /** The selection drawn alone on white, for a flashcard whose answer is ink. */
+    fun selectionInkForFlashcard(): android.graphics.Bitmap? = selectionInkForAi()
+
     /** True when the selection is two or more items not already one group. */
     fun canGroupSelection(): Boolean
 
@@ -203,6 +209,8 @@ fun SelectionMenu(
     onShareImage: ((java.io.File) -> Unit)? = null,
     /** Reads the selection with the AI: (clean crop, solve rather than transcribe). */
     onInkAction: ((android.graphics.Bitmap, Boolean) -> Unit)? = null,
+    /** Turns the selection into a flashcard answer: its text, or a PNG of its ink. */
+    onCreateFlashcard: ((com.xnotes.platform.FlashcardSeed) -> Unit)? = null,
 ) {
     val rect = host.selectionMenuRect ?: return
     val palette = LocalPalette.current
@@ -220,6 +228,26 @@ fun SelectionMenu(
         scope.launch {
             val ink = withContext(Dispatchers.Default) { host.selectionInkForAi() }
             if (ink != null) onInkAction?.invoke(ink, solve)
+        }
+    }
+
+    // A text box arrives as its words; anything else is rendered once and encoded to PNG off the
+    // main thread, the same way the AI reading does, so a large selection never janks the bar.
+    fun createFlashcard() {
+        scope.launch {
+            val text = host.selectionTextForFlashcard()?.takeIf { it.isNotBlank() }
+            val png = if (text == null) {
+                withContext(Dispatchers.Default) {
+                    host.selectionInkForFlashcard()?.let { bitmap ->
+                        java.io.ByteArrayOutputStream().use { out ->
+                            if (bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)) out.toByteArray() else null
+                        }
+                    }
+                }
+            } else {
+                null
+            }
+            if (text != null || png != null) onCreateFlashcard?.invoke(com.xnotes.platform.FlashcardSeed(text, png))
         }
     }
 
@@ -320,6 +348,12 @@ fun SelectionMenu(
                         MenuItem(stringResource(R.string.ungroup), XnotesIcons.ungroup) { overflowOpen = false; host.ungroupSelection() }
                     }
                     MenuItem(stringResource(R.string.lock), XnotesIcons.lock) { overflowOpen = false; host.lockSelection() }
+                    if (onCreateFlashcard != null) {
+                        MenuItem(stringResource(R.string.flashcard_create), XnotesIcons.layers) {
+                            overflowOpen = false
+                            createFlashcard()
+                        }
+                    }
                     if (onInkAction != null) {
                         MenuDivider()
                         MenuItem(stringResource(R.string.ai_to_latex), XnotesIcons.magicWand) {

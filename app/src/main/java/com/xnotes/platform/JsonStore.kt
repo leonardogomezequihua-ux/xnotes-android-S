@@ -60,6 +60,10 @@ class JsonStore(private val file: File) {
         fun studyFlow(context: Context): JsonStore =
             JsonStore(File(File(context.filesDir, "config"), "study_flow.json"))
 
+        /** The flashcard deck and its SM-2 schedule, under the private config directory. */
+        fun flashcards(context: Context): JsonStore =
+            JsonStore(File(File(context.filesDir, "config"), "flashcards.json"))
+
         /** The grapher's last equation, mode and viewport, under the private config directory. */
         fun graphing(context: Context): JsonStore =
             JsonStore(File(File(context.filesDir, "config"), "graphing.json"))
