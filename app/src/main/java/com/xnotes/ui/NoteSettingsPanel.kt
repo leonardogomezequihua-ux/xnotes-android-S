@@ -202,6 +202,16 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
         }
         NavRow(stringResource(R.string.title_view), viewSubtitle(editor), onClick = { go(NotePage.VIEW) }) { ViewPreview(vs.mode) }
         CardDivider(60.dp)
+        // Reads the page as it is shown and keeps the text for Ask notes; a page at a time, since
+        // a whole note would be many vision calls.
+        NavRow(
+            stringResource(R.string.ocr_page),
+            stringResource(if (editor.ocrPreparing) R.string.ocr_working else R.string.ocr_page_hint),
+            onClick = { editor.requestPageOcr() },
+        ) {
+            Icon(XnotesIcons.text, null, tint = LocalPalette.current.accent.toComposeColor(), modifier = Modifier.size(22.dp))
+        }
+        CardDivider(60.dp)
         NavRow(
             stringResource(R.string.version_history),
             stringResource(R.string.version_history_subtitle),

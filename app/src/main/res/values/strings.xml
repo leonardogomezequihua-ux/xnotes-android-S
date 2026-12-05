@@ -1236,7 +1236,7 @@
     <string name="ai_test_failed">Connection failed: %1$s</string>
     <string name="ai_show_key">Show key</string>
     <string name="ai_hide_key">Hide key</string>
-    <string name="ai_tutor">AI maths tutor</string>
+    <string name="ai_tutor">AI assistant</string>
     <string name="ai_close">Close</string>
     <string name="ai_clear_chat">Clear</string>
     <string name="ai_copy">Copy</string>
@@ -1264,6 +1264,37 @@
     <string name="ai_latex_empty">The AI returned no LaTeX.</string>
     <string name="ai_latex_render_failed">This LaTeX could not be typeset.</string>
     <string name="ai_latex_insert_failed">The formula could not be inserted.</string>
+    <string name="ocr_selection">Read text (OCR)</string>
+    <string name="ocr_page">Read page text</string>
+    <string name="ocr_page_hint">Have AI read this page and add it to Ask notes</string>
+    <string name="ocr_working">Reading the page…</string>
+    <string name="ocr_title">Recognised text</string>
+    <string name="ocr_subtitle">%1$s · page %2$d</string>
+    <string name="ocr_reading">Reading the text…</string>
+    <string name="ocr_saved">Added to this note’s searchable text.</string>
+    <string name="ocr_saved_page">This page’s text was updated for Ask notes.</string>
+    <string name="ocr_needs_ai">Set up an AI provider in Preferences → AI assistant to read text.</string>
+    <string name="ocr_page_failed">That page could not be rendered.</string>
+    <string name="ocr_empty">No text was found in that image.</string>
+    <string name="ocr_privacy">The image is sent to your configured AI provider.</string>
+    <string name="ocr_retry">Try again</string>
+    <string name="ocr_copy">Copy text</string>
+    <string name="notes_qa_title">Ask notes</string>
+    <string name="notes_qa_tutor">Tutor</string>
+    <string name="notes_qa_notes">My notes</string>
+    <string name="notes_qa_empty">Ask about your notes. Answers cite the note and page they came from.</string>
+    <string name="notes_qa_no_index">Nothing indexed yet. Open a note and use the gear → Read page text.</string>
+    <string name="notes_qa_needs_ai">Set up an AI provider in Preferences → AI assistant first.</string>
+    <string name="notes_qa_no_match">I couldn’t find that in your indexed notes. Try reading more pages or asking differently.</string>
+    <string name="notes_qa_sources">Sources</string>
+    <string name="notes_qa_thinking">Searching your notes…</string>
+    <string name="notes_qa_placeholder">Ask your notes…</string>
+    <string name="notes_qa_source_page">%1$s · page %2$d</string>
+    <string name="notes_qa_untitled">Untitled note</string>
+    <plurals name="notes_qa_indexed">
+        <item quantity="one">%1$d page indexed. Read more with the OCR action.</item>
+        <item quantity="other">%1$d pages indexed. Read more with the OCR action.</item>
+    </plurals>
 
     <!-- Books, tags and the knowledge graph -->
     <string name="books">Books</string>

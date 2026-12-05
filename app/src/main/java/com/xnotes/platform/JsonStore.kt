@@ -67,5 +67,9 @@ class JsonStore(private val file: File) {
         /** The grapher's last equation, mode and viewport, under the private config directory. */
         fun graphing(context: Context): JsonStore =
             JsonStore(File(File(context.filesDir, "config"), "graphing.json"))
+
+        /** Text read out of pages by OCR, which Ask notes searches, under the private config directory. */
+        fun noteOcr(context: Context): JsonStore =
+            JsonStore(File(File(context.filesDir, "config"), "note_ocr.json"))
     }
 }

@@ -373,6 +373,8 @@ private fun EditorScreen(
     var showStudyTimer by remember { mutableStateOf(false) }
     // The tutor's conversation is kept here, not in the sheet, so closing it does not lose the chat.
     val aiMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
+    // Ask notes has its own conversation, so a maths chat is never the context of a notes question.
+    val notesMessages = remember { androidx.compose.runtime.mutableStateListOf<com.xnotes.ai.AiMessage>() }
     // The pane the sheet works on: the one that asked for it, held while it is open so the preview
     // survives the request being consumed. A toolbar tap hands it the pane that has the focus.
     var tutorPane by remember { mutableStateOf(editor) }
@@ -1293,7 +1295,24 @@ private fun EditorScreen(
                 AiTutorPanel(
                     tutorPane,
                     aiMessages,
+                    notesMessages = notesMessages,
                     request = tutorPane.aiInkRequest,
+                    // A cited page opens under the sheet: close it, open the note if it is another
+                    // one, and land on the cited page. A canvas citation has no page to land on.
+                    onOpenSource = { source ->
+                        showAiTutor = false
+                        scope.launch {
+                            val before = tutorPane.state.document.path ?: tutorPane.autosaveUri
+                            if (source.uri.isNotBlank() && source.uri != before && source.uri != tutorPane.autosaveUri) {
+                                openInto(tutorPane, source.uri)
+                            }
+                            val canvasPath = if (tutorPane.canvasOpen) tutorPane.infinite.document.path else null
+                            val shown = tutorPane.state.document.path == source.uri || canvasPath == source.uri
+                            if (shown && !tutorPane.canvasOpen && source.page > 0) {
+                                tutorPane.goToPage(source.page - 1)
+                            }
+                        }
+                    },
                     // The tutor's LaTeX becomes the grapher's equation: close the sheet, take the note
                     // off screen, and let the graph plot it on arrival (3D when it is in x and y).
                     onGraph = { latex ->
@@ -1316,6 +1335,10 @@ private fun EditorScreen(
             }
             if (showStudyTimer) {
                 StudyTimerDialog(editor.study, onDismiss = { showStudyTimer = false })
+            }
+            // Either pane can ask for a read; the sheet belongs to the pane that captured the image.
+            listOfNotNull(editor, editor.secondary).firstOrNull { it.ocrRequest != null }?.let { pane ->
+                com.xnotes.ui.OcrDialog(pane)
             }
             // One prompt for the whole app: the backstage page stays composed under an open note.
             StudyCalendarPrompt(editor.study)
@@ -1777,6 +1800,17 @@ private fun EditorPane(
                             onShareAudio = { actions.onShareAudio(editor, it) },
                             onShareImage = actions.onShareImage,
                             onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
+                            // A canvas has no pages: its text is indexed under the canvas note, with
+                            // no page number, and a citation opens that note without a page.
+                            onOcrAction = { bitmap ->
+                                editor.startOcr(
+                                    bitmap,
+                                    page = 0,
+                                    replace = false,
+                                    uri = canvas.document.path.orEmpty(),
+                                    title = canvas.document.displayName ?: canvas.document.title,
+                                )
+                            },
                             onCreateFlashcard = { seed ->
                                 flashcardSeed = seed.copy(noteTitle = canvas.document.displayName ?: canvas.document.title)
                             },
@@ -1848,6 +1882,9 @@ private fun EditorPane(
                                 onShareAudio = { actions.onShareAudio(editor, it) },
                                 onShareImage = actions.onShareImage,
                                 onInkAction = { bitmap, solve -> editor.askInkToLatex(bitmap, solve) },
+                                onOcrAction = { bitmap ->
+                                    editor.startOcr(bitmap, page = editor.pageIndex + 1, replace = false)
+                                },
                                 onCreateFlashcard = { seed ->
                                     flashcardSeed = seed.copy(
                                         noteTitle = editor.state.document.displayName ?: editor.state.document.title,

@@ -527,6 +527,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val study = com.xnotes.platform.StudyFlowStore(com.xnotes.platform.JsonStore.studyFlow(appContext), appContext)
     /** The flashcard deck and its SM-2 schedule, kept in `config/flashcards.json`. */
     val flashcards = com.xnotes.platform.FlashcardStore(com.xnotes.platform.JsonStore.flashcards(appContext), appContext)
+    /** Text read out of pages by OCR, kept in `config/note_ocr.json`; Ask notes searches it. */
+    val noteText = com.xnotes.platform.NoteOcrStore(com.xnotes.platform.JsonStore.noteOcr(appContext))
     /** The last ten versions of each note, under `filesDir/history`. */
     private val versionHistory = com.xnotes.platform.VersionHistory(java.io.File(appContext.filesDir, "history"))
     /** Bumped when a snapshot lands, so the note panel's history page reads the list again. */
@@ -3130,6 +3132,116 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Done with the current selection request: converted, dismissed, or replaced by another. */
     fun consumeAiInkRequest() {
         aiInkRequest = null
+    }
+
+    /** An image waiting to be read by the OCR sheet; [startOcr] and [requestPageOcr] start the flow. */
+    var ocrRequest by mutableStateOf<com.xnotes.platform.OcrRequest?>(null)
+        private set
+
+    /** A whole-page read is being rendered off the main thread; the note panel shows progress. */
+    var ocrPreparing by mutableStateOf(false)
+        private set
+
+    /**
+     * Hand [bitmap] of [page] (1-based) to the OCR sheet. A page read replaces, a selection adds.
+     * [uri] and [title] override the open paged note: the infinite canvas keeps its own document,
+     * and its selections are indexed under that note with no page number.
+     */
+    fun startOcr(
+        bitmap: android.graphics.Bitmap,
+        page: Int,
+        replace: Boolean,
+        uri: String? = null,
+        title: String? = null,
+    ) {
+        ocrRequest = com.xnotes.platform.OcrRequest(
+            bitmap = bitmap,
+            uri = uri ?: autosaveUri ?: state.document.path.orEmpty(),
+            title = title ?: (state.document.displayName ?: state.document.title),
+            page = page,
+            replace = replace,
+        )
+    }
+
+    /** The OCR sheet is done: read, dismissed, or replaced by another capture. */
+    fun consumeOcrRequest() {
+        ocrRequest = null
+    }
+
+    /** Keep the recognised text under the note page it came from, for the index and the citations. */
+    fun saveOcrText(request: com.xnotes.platform.OcrRequest, text: String) {
+        noteText.put(
+            uri = request.uri,
+            title = request.title,
+            page = request.page,
+            text = text,
+            replace = request.replace,
+            source = if (request.replace) {
+                com.xnotes.platform.NoteOcrStore.SOURCE_PAGE
+            } else {
+                com.xnotes.platform.NoteOcrStore.SOURCE_SELECTION
+            },
+        )
+    }
+
+    /**
+     * Read the current page with AI vision. The page is rendered exactly as it is shown (paper,
+     * PDF background, ink, images and typed text) off the main thread, then handed to the OCR sheet.
+     */
+    fun requestPageOcr() {
+        if (ocrPreparing) return
+        val index = pageIndex
+        ocrPreparing = true
+        autosaveScope.launch {
+            val bitmap = withContext(kotlinx.coroutines.Dispatchers.Default) { renderPageForOcr(index) }
+            ocrPreparing = false
+            if (bitmap == null) {
+                say(appContext.getString(R.string.ocr_page_failed))
+                return@launch
+            }
+            startOcr(bitmap, index + 1, replace = true)
+        }
+    }
+
+    /** The page's whole visible area, for OCR. Null while the note has no laid-out pages. */
+    private fun renderPageForOcr(index: Int): android.graphics.Bitmap? {
+        if (index !in state.document.pages.indices) return null
+        val rect = state.pageRects.getOrNull(index) ?: return null
+        return renderRegionBitmap(rect)
+    }
+
+    /**
+     * Everything Ask notes may read: OCR text saved under `config/note_ocr.json` from every note,
+     * plus this note's typed text, so a question can be answered before anything has been OCR'd.
+     */
+    fun qaPassages(): List<com.xnotes.core.search.NotesQa.Passage> {
+        republishFlowIfStale()
+        noteText.refresh()
+        val uri = autosaveUri ?: state.document.path.orEmpty()
+        val title = state.document.displayName ?: state.document.title
+        // The canvas is a different document; its pages, if any, are its own. Only a paged note
+        // contributes typed text, so a stale paged note can never answer for a canvas one.
+        // A page that has been OCR'd is already in the index: its typed text would only duplicate it.
+        val ocrPages = noteText.entries.filter { it.uri == uri }.map { it.page }.toSet()
+        val typed = if (canvasOpen) {
+            emptyList()
+        } else {
+            com.xnotes.core.search.TypedTexts
+                .of(state.document.pages, state.document.flow, publishedFlow?.frame)
+                .map { text ->
+                    com.xnotes.core.search.NotesQa.Document(
+                        uri = uri,
+                        title = title,
+                        page = maxOf(1, text.pageOf(0) + 1),
+                        text = text.source,
+                    )
+                }
+                .filter { it.page !in ocrPages }
+        }
+        val ocr = noteText.entries.map { entry ->
+            com.xnotes.core.search.NotesQa.Document(entry.uri, entry.title, entry.page, entry.text)
+        }
+        return com.xnotes.core.search.NotesQa.passages(ocr + typed)
     }
 
     /** The AI assistant's BYOK configuration, read from settings. */

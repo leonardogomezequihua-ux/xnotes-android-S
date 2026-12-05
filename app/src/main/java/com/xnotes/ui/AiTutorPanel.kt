@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -69,6 +70,7 @@ import com.xnotes.ai.AiMessage
 import com.xnotes.ai.AiResult
 import com.xnotes.ai.AiService
 import com.xnotes.core.model.Rgba
+import com.xnotes.core.search.NotesQa
 import com.xnotes.latex.LatexEngine
 import com.xnotes.latex.cleanLatexReply
 import com.xnotes.ui.icons.XnotesIcons
@@ -84,6 +86,11 @@ import kotlinx.coroutines.withContext
  * button and a copy action on every reply. [messages] is owned by the screen, so closing and
  * reopening the sheet keeps the conversation until it is cleared.
  *
+ * The sheet has two modes. [AiMode.TUTOR] is the maths conversation; [AiMode.NOTES] answers
+ * questions about the user's own notes, retrieving passages locally and asking the model to cite
+ * them. [notesMessages] is the second conversation, kept apart so a maths chat never becomes the
+ * context of a question about the notes. [onOpenSource] opens the cited note page.
+ *
  * [request] carries a canvas selection the user asked to read; it is transcribed to LaTeX (or
  * solved) once, and a transcribed formula is previewed with Insert, Copy and Graph actions.
  * [onGraph] hands the previewed LaTeX to the grapher; the screen that owns both closes the sheet
@@ -93,7 +100,9 @@ import kotlinx.coroutines.withContext
 internal fun AiTutorPanel(
     editor: Editor,
     messages: SnapshotStateList<AiMessage>,
+    notesMessages: SnapshotStateList<AiMessage>,
     request: AiInkRequest?,
+    onOpenSource: (NotesQa.Source) -> Unit,
     onGraph: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -101,12 +110,18 @@ internal fun AiTutorPanel(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val compact = LocalConfiguration.current.screenWidthDp < 600
+    var mode by remember { mutableStateOf(AiMode.TUTOR) }
     var input by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Errors, sources and the conversation of the notes mode stay apart from the tutor's.
+    var notesError by remember { mutableStateOf<String?>(null) }
+    var notesSources by remember { mutableStateOf<List<NotesQa.Excerpt>>(emptyList()) }
     var copied by remember { mutableStateOf<Int?>(null) }
     val listState = rememberLazyListState()
     val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
+    val shown = if (mode == AiMode.NOTES) notesMessages else messages
+    val shownError = if (mode == AiMode.NOTES) notesError else error
 
     // The selected handwriting's conversion. Kept apart from the chat's own error/loading state.
     var inkBusy by remember { mutableStateOf(false) }
@@ -133,9 +148,56 @@ internal fun AiTutorPanel(
         onDismiss()
     }
 
+    /**
+     * One question about the notes: rank the indexed passages, send the best ones with the question,
+     * and keep them beside the reply so every [n] in the answer can be tapped. With no passage
+     * matching, the user is told so locally instead of the model inventing an answer from nothing.
+     */
+    fun sendNotes(text: String) {
+        val config = editor.aiConfig
+        if (!config.configured) {
+            notesError = context.getString(R.string.notes_qa_needs_ai)
+            return
+        }
+        val passages = editor.qaPassages()
+        if (passages.isEmpty()) {
+            notesError = context.getString(R.string.notes_qa_no_index)
+            return
+        }
+        notesMessages += AiMessage.user(text)
+        input = ""
+        notesError = null
+        sending = true
+        scope.launch {
+            // Ranking thousands of passages is not a main-thread job; the sheet stays responsive
+            // while the best passages are picked.
+            val excerpts = withContext(Dispatchers.Default) { NotesQa.retrieve(text, passages) }
+            if (excerpts.isEmpty()) {
+                notesSources = emptyList()
+                notesMessages += AiMessage.assistant(context.getString(R.string.notes_qa_no_match))
+                sending = false
+                return@launch
+            }
+            notesSources = excerpts
+            // The excerpts go with this question only; earlier turns are shown but not re-sent, so a
+            // long conversation never grows the passage budget of a new question.
+            val prompt = NotesQa.prompt(text, excerpts)
+            val asked = listOf(AiMessage.user(prompt))
+            when (val result = AiService.chat(config.copy(systemPrompt = NotesQa.SYSTEM_PROMPT), asked)) {
+                is AiResult.Success -> notesMessages += AiMessage.assistant(result.text)
+                is AiResult.Failure -> notesError = result.message
+            }
+            sending = false
+        }
+    }
+
     fun send() {
         val text = input.trim()
         if (text.isEmpty() || sending) return
+        if (mode == AiMode.NOTES) {
+            sendNotes(text)
+            return
+        }
         val config = editor.aiConfig
         messages += AiMessage.user(text)
         input = ""
@@ -230,9 +292,11 @@ internal fun AiTutorPanel(
         }
     }
 
-    LaunchedEffect(messages.size, sending) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    LaunchedEffect(shown.size, sending, mode) {
+        if (shown.isNotEmpty()) listState.animateScrollToItem(shown.lastIndex)
     }
+    // A tutor reply's copy tick is not a notes reply's: starting a mode starts its own list.
+    LaunchedEffect(mode) { copied = null }
     // "Copied" is a moment on the button, not a lasting state.
     LaunchedEffect(copied) {
         if (copied != null) {
@@ -273,14 +337,22 @@ internal fun AiTutorPanel(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        stringResource(R.string.ai_tutor),
+                        stringResource(if (mode == AiMode.NOTES) R.string.notes_qa_title else R.string.ai_tutor),
                         color = palette.text.toComposeColor(),
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
                     )
                     Spacer(Modifier.weight(1f))
-                    if (messages.isNotEmpty()) {
-                        TextButton(onClick = { messages.clear(); error = null }, enabled = !sending) {
+                    if (shown.isNotEmpty()) {
+                        TextButton(
+                            onClick = {
+                                shown.clear()
+                                error = null
+                                notesError = null
+                                notesSources = emptyList()
+                            },
+                            enabled = !sending,
+                        ) {
                             Text(stringResource(R.string.ai_clear_chat), fontSize = 12.sp)
                         }
                     }
@@ -293,6 +365,23 @@ internal fun AiTutorPanel(
                         )
                     }
                 }
+                Row(
+                    Modifier.padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    PanelChip(
+                        text = stringResource(R.string.notes_qa_tutor),
+                        selected = mode == AiMode.TUTOR,
+                        icon = XnotesIcons.magicWand,
+                        onClick = { mode = AiMode.TUTOR },
+                    )
+                    PanelChip(
+                        text = stringResource(R.string.notes_qa_notes),
+                        selected = mode == AiMode.NOTES,
+                        icon = XnotesIcons.search,
+                        onClick = { mode = AiMode.NOTES },
+                    )
+                }
                 if (!editor.aiConfig.configured) {
                     Text(
                         stringResource(R.string.ai_setup_hint),
@@ -300,7 +389,19 @@ internal fun AiTutorPanel(
                         fontSize = 12.sp,
                     )
                 }
-                if (inkBusy || inkCode != null || inkError != null) {
+                if (mode == AiMode.NOTES) {
+                    val indexed = editor.noteText.pageCount
+                    Text(
+                        if (indexed > 0) {
+                            pluralStringResource(R.plurals.notes_qa_indexed, indexed, indexed)
+                        } else {
+                            stringResource(R.string.notes_qa_no_index)
+                        },
+                        color = palette.textDim.toComposeColor(),
+                        fontSize = 12.sp,
+                    )
+                }
+                if (mode == AiMode.TUTOR && (inkBusy || inkCode != null || inkError != null)) {
                     InkPreview(
                         busy = inkBusy,
                         code = inkCode,
@@ -320,17 +421,17 @@ internal fun AiTutorPanel(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(vertical = 10.dp),
                 ) {
-                    if (messages.isEmpty()) {
+                    if (shown.isEmpty()) {
                         item {
                             Text(
-                                stringResource(R.string.ai_empty),
+                                stringResource(if (mode == AiMode.NOTES) R.string.notes_qa_empty else R.string.ai_empty),
                                 color = palette.textDim.toComposeColor(),
                                 fontSize = 13.sp,
                             )
                         }
                     }
                     itemsIndexed(
-                        items = messages,
+                        items = shown,
                         // A turn's index is its identity: the list only ever grows from the end.
                         key = { index, _ -> index },
                         contentType = { _, message -> message.role },
@@ -351,17 +452,22 @@ internal fun AiTutorPanel(
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    stringResource(R.string.ai_thinking),
+                                    stringResource(if (mode == AiMode.NOTES) R.string.notes_qa_thinking else R.string.ai_thinking),
                                     color = palette.textDim.toComposeColor(),
                                     fontSize = 12.sp,
                                 )
                             }
                         }
                     }
+                    if (mode == AiMode.NOTES && notesSources.isNotEmpty()) {
+                        item {
+                            SourceList(notesSources, onOpenSource)
+                        }
+                    }
                 }
-                error?.let {
+                shownError?.let {
                     Text(
-                        stringResource(R.string.ai_error_prefix, it),
+                        if (mode == AiMode.NOTES) it else stringResource(R.string.ai_error_prefix, it),
                         color = MaterialTheme.colorScheme.error,
                         fontSize = 12.sp,
                     )
@@ -372,7 +478,14 @@ internal fun AiTutorPanel(
                         value = input,
                         onValueChange = { input = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = { Text(stringResource(R.string.ai_ask_placeholder), fontSize = 13.sp) },
+                        placeholder = {
+                            Text(
+                                stringResource(
+                                    if (mode == AiMode.NOTES) R.string.notes_qa_placeholder else R.string.ai_ask_placeholder,
+                                ),
+                                fontSize = 13.sp,
+                            )
+                        },
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { send() }),
@@ -510,6 +623,61 @@ private fun InkPreview(
                 TextButton(onClick = { onGraph(latex) }, contentPadding = PaddingValues(horizontal = 10.dp)) {
                     Text(stringResource(R.string.ai_graph), fontSize = 12.sp)
                 }
+            }
+        }
+    }
+}
+
+/** Which conversation the sheet is showing: the maths tutor, or questions about the notes. */
+private enum class AiMode { TUTOR, NOTES }
+
+/** The passages the last notes answer was given, numbered as its citation markers. */
+@Composable
+private fun SourceList(sources: List<NotesQa.Excerpt>, onOpen: (NotesQa.Source) -> Unit) {
+    val palette = LocalPalette.current
+    val shape = RoundedCornerShape(12.dp)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(palette.surface.toComposeColor())
+            .border(1.dp, palette.border.toComposeColor(), shape)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            stringResource(R.string.notes_qa_sources),
+            color = palette.text.toComposeColor(),
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+        )
+        for (excerpt in sources) {
+            val title = excerpt.source.title.ifBlank { stringResource(R.string.notes_qa_untitled) }
+            val line = if (excerpt.source.page > 0) {
+                stringResource(R.string.notes_qa_source_page, title, excerpt.source.page)
+            } else {
+                title
+            }
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable { onOpen(excerpt.source) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "[${excerpt.number}]",
+                    color = palette.accent.toComposeColor(),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    line,
+                    color = palette.text.toComposeColor(),
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

@@ -209,6 +209,8 @@ fun SelectionMenu(
     onShareImage: ((java.io.File) -> Unit)? = null,
     /** Reads the selection with the AI: (clean crop, solve rather than transcribe). */
     onInkAction: ((android.graphics.Bitmap, Boolean) -> Unit)? = null,
+    /** Reads the selection's text with AI vision and indexes it: (clean crop). */
+    onOcrAction: ((android.graphics.Bitmap) -> Unit)? = null,
     /** Turns the selection into a flashcard answer: its text, or a PNG of its ink. */
     onCreateFlashcard: ((com.xnotes.platform.FlashcardSeed) -> Unit)? = null,
 ) {
@@ -228,6 +230,14 @@ fun SelectionMenu(
         scope.launch {
             val ink = withContext(Dispatchers.Default) { host.selectionInkForAi() }
             if (ink != null) onInkAction?.invoke(ink, solve)
+        }
+    }
+
+    // The same clean crop the LaTeX tools read, handed to the OCR sheet instead.
+    fun readOcr() {
+        scope.launch {
+            val image = withContext(Dispatchers.Default) { host.selectionInkForAi() }
+            if (image != null) onOcrAction?.invoke(image)
         }
     }
 
@@ -354,15 +364,23 @@ fun SelectionMenu(
                             createFlashcard()
                         }
                     }
-                    if (onInkAction != null) {
+                    if (onInkAction != null || onOcrAction != null) {
                         MenuDivider()
-                        MenuItem(stringResource(R.string.ai_to_latex), XnotesIcons.magicWand) {
-                            overflowOpen = false
-                            readInk(solve = false)
+                        if (onInkAction != null) {
+                            MenuItem(stringResource(R.string.ai_to_latex), XnotesIcons.magicWand) {
+                                overflowOpen = false
+                                readInk(solve = false)
+                            }
+                            MenuItem(stringResource(R.string.ai_solve_ink), XnotesIcons.bookOpen) {
+                                overflowOpen = false
+                                readInk(solve = true)
+                            }
                         }
-                        MenuItem(stringResource(R.string.ai_solve_ink), XnotesIcons.bookOpen) {
-                            overflowOpen = false
-                            readInk(solve = true)
+                        if (onOcrAction != null) {
+                            MenuItem(stringResource(R.string.ocr_selection), XnotesIcons.text) {
+                                overflowOpen = false
+                                readOcr()
+                            }
                         }
                     }
                     MenuDivider()
